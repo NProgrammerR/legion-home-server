@@ -5,5 +5,6 @@ OnFailure=backup-failure-notify@%n.service
 [Service]
 Type=oneshot
 ExecStart=/home/legion/backup/run-backup.sh
+TimeoutStartSec=4h
 Nice=10
 IOSchedulingClass=idle

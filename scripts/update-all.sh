@@ -71,6 +71,7 @@ health_check() {
   case $ms in on|off) say "Matter: $MATTER_PROBE is $ms (reachable through matter-server)";;
               *) say "Matter: $MATTER_PROBE is $ms"; PROBLEMS+=("matter: $MATTER_PROBE $ms");; esac
   for u in $(systemctl --failed --no-legend --plain | awk '{print $1}'); do PROBLEMS+=("failed: $u"); done
+  for u in $(systemctl --user --failed --no-legend --plain | awk '{print $1}'); do PROBLEMS+=("failed (user): $u"); done
 }
 
 if [ "$MODE" = "--check" ]; then

@@ -5,3 +5,4 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=%h/.local/share/nordicgreen-venv/bin/python -u %h/nordicgreen/sync.py
+TimeoutStartSec=10min

@@ -42,6 +42,11 @@ def login(s):
         "rememberMe": "false",
         "__RequestVerificationToken": token_from(r.text),
     }, timeout=30)
+    if "/SystemUpdate" in r.url:
+        # Portal maintenance page. Not an error: every run re-imports the full history,
+        # so the next successful run backfills the gap.
+        print("skipped: Nordic Green portal is in maintenance (redirected to /SystemUpdate)")
+        sys.exit(0)
     if ".ASPXAUTH" not in s.cookies:
         raise RuntimeError("login failed (no .ASPXAUTH cookie)")
     return token_from(s.get(f"{BASE}/Meter/Consumption", timeout=30).text)
