@@ -1,0 +1,12 @@
+[Unit]
+Description=Wyoming faster-whisper large-v3-turbo on GPU (HA Assist STT, port 10300)
+
+[Service]
+Environment=LD_LIBRARY_PATH=/home/legion/.local/share/whisper-gpu-venv/lib/python3.11/site-packages/nvidia/cublas/lib:/home/legion/.local/share/whisper-gpu-venv/lib/python3.11/site-packages/nvidia/cudnn/lib
+Environment=HF_HUB_OFFLINE=1
+ExecStart=%h/.local/share/whisper-gpu-venv/bin/python -m wyoming_faster_whisper --uri tcp://0.0.0.0:10300 --model turbo --device cuda --compute-type int8_float16 --language en --beam-size 5 --vad-filter --data-dir %h/whisper-gpu-data --download-dir %h/whisper-gpu-data --initial-prompt "Turn on the light. Turn off the light. Ask Claude, what is two plus two? Start the vacuum. Turn off the TV. Turn on the TV. Turn the news on. Pause the TV. Stop listening."
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

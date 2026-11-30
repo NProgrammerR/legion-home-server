@@ -63,13 +63,18 @@ A Lenovo Legion 5 15ACH6 laptop, running headless with the lid closed (`HandleLi
 
 ## Services
 
-Everything except SSH, Ollama, Glances, Apache and raspotify runs in Docker Compose. Each stack lives in its own folder under `/home/legion/<stack>/`. The compose files are in [`stacks/`](stacks).
+Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voice/energy helpers (user services, see table) run natively. Each stack lives in its own folder under `/home/legion/<stack>/`. The compose files are in [`stacks/`](stacks).
 
 | Service | URL / port | How it runs | Purpose |
 |---|---|---|---|
 | Home Assistant | http://192.168.1.X:8123 | `home-assistant-stack`, host network | Home automation. Controls real devices |
 | Matter Server | :5580 (ws + dashboard) | `home-assistant-stack`, host network | Matter controller for HA (IKEA DIRIGERA etc.). [matterjs-server](https://github.com/matter-js/matterjs-server) 1.6.0 since 2026-11-25 |
-| Whisper | :10300 | `home-assistant-stack` | Speech-to-text for HA voice (`small-int8`, English) |
+| Whisper (GPU) | :10300 | user service `whisper-gpu` (venv `~/.local/share/whisper-gpu-venv`) | Speech-to-text for HA voice: faster-whisper `large-v3-turbo` on CUDA, English. Replaced the `whisper` container 2026-11-30 |
+| openWakeWord | :10400 | container `openwakeword` (plain `docker run`, not compose) | Wake word "Hey Jarvis" for the satellite |
+| Voice satellite | :10700 | user service `wyoming-satellite` | Wyoming satellite "Legion": laptop mic (`mic_denoised`) in, speakers out |
+| Ask Claude bridge | 127.0.0.1:8765 | user service `ask-claude` ([`ask-claude/server.py`](ask-claude/server.py)) | "Hey Jarvis, ask Claude …" → `claude -p` → spoken answer. Also `/news` |
+| Nordic Green sync | n/a | user timer `nordicgreen-sync` (every 3 h) | Imports hourly electricity use and cost into HA statistics ([`nordicgreen/sync.py`](nordicgreen/sync.py)); shown on the Energy dashboard |
+| TV watch | n/a | user service `tv-watch` ([`scripts/tv-watch.sh`](scripts/tv-watch.sh)) | Stops Moonlight / kiosk playback when the TV turns off |
 | Immich | http://192.168.1.X:2283 | `immich` (server, ML, Postgres, Valkey) | Photo library |
 | Homepage | http://192.168.1.X:3000 | `homepage` | Dashboard linking every service |
 | Syncthing | http://192.168.1.X:8384 (GUI), :22000 | `syncthing`, host network | File sync (`~/syncthing/vaults`) |
@@ -101,6 +106,7 @@ All the ports above listen on every interface. Since 2026-11-25 `ufw` filters wh
 | `~/syncthing/{config,vaults}` | Syncthing config and synced data | yes |
 | `~/homepage/config` | Dashboard config | yes |
 | `~/whisper-data` | Downloaded models | no, re-downloadable |
+| `~/whisper-gpu-data` | Whisper turbo model (GPU) | no, re-downloadable |
 
 ## Storage
 
@@ -220,6 +226,8 @@ journalctl --user -u backup.service -n 20  # last backup
 - [x] Matter: migrated 2026-11-25 from the archived `python-matter-server` to [`matterjs-server`](https://github.com/matter-js/matterjs-server) 1.6.0 (pinned). Same data dir and WebSocket; the DIRIGERA kept its pairing.
 - [x] First `update-all.sh --apply` run 2026-11-25: HA 2026.10.2 → 2026.11.3, Immich 3.3.6 → 3.4.2, Docker 29.9.3 → 29.10.1, Homepage/Syncthing/Whisper images. 0 problems.
 - [x] Docker log limits: [`system/etc/docker/daemon.json`](system/etc/docker/daemon.json) (json-file, 3 × 10 MB per container), 2026-11-25.
+- [ ] The old `whisper` service is still in `stacks/home-assistant-stack/docker-compose.yml` although `whisper-gpu` replaced it (2026-11-30). `docker compose up -d` (and `update-all.sh --apply`) would recreate it and clash on :10300. Remove or comment it out.
+- [ ] `openwakeword` was started with plain `docker run`, so `update-all.sh` doesn't update it. Move it into the HA compose stack.
 - [ ] Debian 12 is on LTS-only security support; plan the upgrade to Debian 13.
 - [ ] No uptime alerts. Options: Uptime Kuma, or HA notifications. (Backup failures do alert, see [Backups](#backups).)
 - [x] Power cuts: [`scripts/power-watch.sh`](scripts/power-watch.sh) (user unit `power-watch`) notifies the phone when mains is lost/restored and powers off cleanly at ≤15% battery. The machine then stays off until the power button is pressed.
@@ -232,10 +240,12 @@ journalctl --user -u backup.service -n 20  # last backup
 stacks/            docker compose files (+ Homepage config, Immich example.env)
 homeassistant/     HA YAML config (configuration, automations, dashboard)
 system/etc/        tmpfiles (battery), Ollama override, fstab line
-system/systemd-user/  backup timer/service, glances-web, claude-rc
+system/systemd-user/  backup timer/service, glances-web, claude-rc, voice (whisper-gpu, wyoming-satellite, ask-claude), nordicgreen-sync, tv-watch
 backup/            run-backup.sh
 docs/server-notes.md  full admin notes and change history (CLAUDE.md points here)
-scripts/ha-get     read-only GET helper for the local HA REST API
+scripts/           ha-get (read-only HA REST helper), update-all, power-watch, tv-watch, …
+ask-claude/        "Hey Jarvis, ask Claude" bridge (HA rest_command -> claude -p)
+nordicgreen/       electricity use/cost -> HA statistics
 ```
 
 ## What is not in this repo

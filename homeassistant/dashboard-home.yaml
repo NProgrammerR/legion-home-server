@@ -12,6 +12,11 @@ views:
             heading: Overview
             icon: mdi:home
           - type: tile
+            entity: sensor.sauna_heat_up_cost
+            name: Sauna heat-up
+            icon: mdi:fire
+            color: deep-orange
+          - type: tile
             entity: person.owner
           - type: tile
             entity: sensor.phone_battery_level
@@ -115,6 +120,38 @@ views:
             entity: sensor.sun_next_rising
           - type: tile
             entity: sensor.sun_next_setting
+  - title: Energy
+    path: energy
+    icon: mdi:lightning-bolt
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: energy-date-selection
+            grid_options:
+              columns: full
+          - type: energy-usage-graph
+            grid_options:
+              columns: full
+          - type: energy-sources-table
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: energy-distribution
+            grid_options:
+              columns: full
+          - type: statistics-graph
+            title: Monthly cost
+            chart_type: bar
+            period: month
+            days_to_show: 365
+            stat_types: [change]
+            entities:
+              - nordicgreen:cost_2
+            grid_options:
+              columns: full
   - title: Map
     path: map
     icon: mdi:map

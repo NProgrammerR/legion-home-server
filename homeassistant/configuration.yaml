@@ -20,3 +20,141 @@ lovelace:
       icon: mdi:home
       show_in_sidebar: true
       filename: dashboard-home.yaml
+
+# "Hey Jarvis, ask Claude ..." -> local bridge ~/ask-claude (systemd user unit ask-claude) -> claude -p (haiku). Added 2026-11-30.
+rest_command:
+  ask_claude:
+    url: "http://127.0.0.1:8765/ask"
+    method: POST
+    content_type: "application/json"
+    payload: "{{ {\"question\": question} | to_json }}"
+    timeout: 90
+  news_latest:
+    url: "http://127.0.0.1:8765/news"
+    method: POST
+    timeout: 10
+
+intent_script:
+  TurnOnNews:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.jarvis_news
+    speech:
+      text: "Starting the latest news."
+  AskClaude:
+    action:
+      - action: rest_command.ask_claude
+        data:
+          question: "{{ question }}"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.content.answer if action_response is defined and action_response.content is defined else \"Sorry, I could not reach Claude.\" }}"
+  StopListening:
+    action:
+      - action: timer.start
+        target:
+          entity_id: timer.jarvis_mute
+    speech:
+      text: "Okay, I'll stop listening for an hour."
+
+# "Hey Jarvis, stop listening" -> mute Legion satellite for 1 h. Added 2026-11-30.
+timer:
+  jarvis_mute:
+    name: Jarvis muted
+    duration: "01:00:00"
+    restore: true
+
+automation jarvis_mute:
+  - id: jarvis_mute_on
+    alias: Jarvis - mute when stop-listening timer starts
+    triggers:
+      - trigger: event
+        event_type: timer.started
+        event_data:
+          entity_id: timer.jarvis_mute
+    actions:
+      - delay: "00:00:06"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.legion_mute
+  - id: jarvis_mute_off
+    alias: Jarvis - unmute when timer ends
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.jarvis_mute
+      - trigger: event
+        event_type: timer.cancelled
+        event_data:
+          entity_id: timer.jarvis_mute
+    actions:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.legion_mute
+  - id: jarvis_mute_manual_unmute
+    alias: Jarvis - cancel timer on manual unmute
+    triggers:
+      - trigger: state
+        entity_id: switch.legion_mute
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: timer.jarvis_mute
+        state: active
+    actions:
+      - action: timer.cancel
+        target:
+          entity_id: timer.jarvis_mute
+
+# Save audio of every voice command for accuracy review (added 2026-11-30). Files: /config/assist_recordings/<pipeline>/<run>/
+assist_pipeline:
+  debug_recording_dir: /config/assist_recordings
+
+# One-shot reminder to review the recordings / decide on retraining "Hey Jarvis" (added 2026-11-30; safe to delete after 2026-12-03).
+automation voice_review_reminder:
+  - id: voice_review_reminder_20261203
+    alias: Remind - review voice recordings (2026-12-03)
+    triggers:
+      - trigger: time
+        at: "18:00:00"
+    conditions:
+      - condition: template
+        value_template: "{{ now().date() | string == '2026-12-03' }}"
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          title: "Jarvis: review voice recordings"
+          message: "3 days of voice commands are recorded. Open Claude Code and ask it to review the Jarvis recordings and decide whether to retrain the wake word or Whisper."
+
+# "Hey Jarvis, turn the news on" -> latest Yle Uutiset (Areena) in Legion kiosk on TV HDMI3, volume 15. Added 2026-11-30.
+script news:
+  jarvis_news:
+    alias: Jarvis - latest Yle news on TV
+    mode: restart
+    sequence:
+      - action: media_player.turn_on
+        target:
+          entity_id: media_player.living_room_tv
+        continue_on_error: true
+      - action: rest_command.news_latest
+        continue_on_error: true
+      - wait_template: "{{ is_state('media_player.living_room_tv', 'on') }}"
+        timeout: "00:00:40"
+        continue_on_timeout: true
+      - delay: "00:00:03"
+      - action: media_player.select_source
+        target:
+          entity_id: media_player.living_room_tv
+        data:
+          source: hdmi3
+        continue_on_error: true
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.living_room_tv
+        data:
+          volume_level: 0.15
+        continue_on_error: true

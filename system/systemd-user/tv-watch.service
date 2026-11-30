@@ -1,0 +1,10 @@
+[Unit]
+Description=Stop TV streaming (Moonlight, kiosk playback) when the TV is off
+
+[Service]
+ExecStart=%h/scripts/tv-watch.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

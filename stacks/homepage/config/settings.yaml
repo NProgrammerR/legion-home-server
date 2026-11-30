@@ -12,3 +12,6 @@ layout:
   AI & Voice:
     style: row
     columns: 3
+  System:
+    style: row
+    columns: 3

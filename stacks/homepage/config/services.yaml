@@ -37,9 +37,15 @@
         siteMonitor: http://192.168.1.X:11434
     - Whisper:
         icon: mdi-microphone
-        description: Wyoming speech-to-text (:10300)
+        description: faster-whisper turbo on GPU (:10300, whisper-gpu.service)
+    - openWakeWord:
+        icon: mdi-ear-hearing
+        description: Wake word "Hey Jarvis" (:10400)
         server: local
-        container: whisper
+        container: openwakeword
+    - Voice Satellite:
+        icon: mdi-speaker-message
+        description: Wyoming satellite "Legion" (:10700)
 
 - Network:
     - Router:
@@ -53,3 +59,18 @@
           username: homepage
           password: REDACTED
           interfaceName: wan
+
+- System:
+    - Glances:
+        icon: glances.png
+        href: http://192.168.1.X:61208
+        description: System monitor
+        siteMonitor: http://192.168.1.X:61208
+        widget:
+          type: glances
+          url: http://192.168.1.X:61208
+          version: 4
+          metric: info
+    - TV Kiosk:
+        icon: mdi-television
+        description: Chrome kiosk on TV HDMI3 (tvkiosk.service)

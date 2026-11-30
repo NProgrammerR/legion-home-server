@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync Nordic Green consumption every 3 h
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* 00/3:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Local bridge: Home Assistant "ask Claude" -> claude -p
+
+[Service]
+EnvironmentFile=-%h/ask-claude/token.env
+ExecStart=/usr/bin/python3 %h/ask-claude/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
