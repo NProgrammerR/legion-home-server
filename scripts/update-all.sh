@@ -13,7 +13,7 @@ set -uo pipefail
 
 MODE=${1:---check}
 STACKS="home-assistant-stack immich homepage syncthing"
-EXPECTED="homeassistant matter-server whisper immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
+EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
 T=$(cat /home/legion/.ha_token)
 LOGDIR=/home/legion/update-logs; mkdir -p "$LOGDIR"

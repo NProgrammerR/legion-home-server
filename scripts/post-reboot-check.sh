@@ -3,7 +3,7 @@
 # pushes a summary to the phone via Home Assistant, then disables its own unit.
 # Re-arm before a planned reboot: systemctl --user enable post-reboot-check.service
 OUT=/home/legion/post-reboot-report.txt
-EXPECTED="homeassistant matter-server whisper immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
+EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
 dk() { sg docker -c "$*"; }
 
 # Wait up to 10 min for HA's API (it comes up last) so the notification can be sent.
@@ -38,7 +38,7 @@ PROBLEMS=()
   for s in ssh ollama raspotify smartd NetworkManager docker; do
     a=$(systemctl is-active $s); echo "  $s: $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
   done
-  for s in glances-web backup.timer; do
+  for s in glances-web backup.timer whisper-gpu wyoming-satellite ask-claude; do
     a=$(systemctl --user is-active $s); echo "  $s (user): $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
   done
 

@@ -226,7 +226,7 @@ journalctl --user -u backup.service -n 20  # last backup
 - [x] Matter: migrated 2026-11-25 from the archived `python-matter-server` to [`matterjs-server`](https://github.com/matter-js/matterjs-server) 1.6.0 (pinned). Same data dir and WebSocket; the DIRIGERA kept its pairing.
 - [x] First `update-all.sh --apply` run 2026-11-25: HA 2026.10.2 → 2026.11.3, Immich 3.3.6 → 3.4.2, Docker 29.9.3 → 29.10.1, Homepage/Syncthing/Whisper images. 0 problems.
 - [x] Docker log limits: [`system/etc/docker/daemon.json`](system/etc/docker/daemon.json) (json-file, 3 × 10 MB per container), 2026-11-25.
-- [ ] The old `whisper` service is still in `stacks/home-assistant-stack/docker-compose.yml` although `whisper-gpu` replaced it (2026-11-30). `docker compose up -d` (and `update-all.sh --apply`) would recreate it and clash on :10300. Remove or comment it out.
+- [x] Old `whisper` container commented out of the HA compose file 2026-12-01 (replaced by `whisper-gpu`), so `docker compose up -d` no longer recreates it. `update-all.sh` / `post-reboot-check.sh` now expect `openwakeword` instead, and the reboot check also checks `whisper-gpu`, `wyoming-satellite` and `ask-claude`. Leftovers: image `rhasspy/wyoming-whisper` (1.6 GB) and `~/whisper-data` (286 MB).
 - [ ] `openwakeword` was started with plain `docker run`, so `update-all.sh` doesn't update it. Move it into the HA compose stack.
 - [ ] Debian 12 is on LTS-only security support; plan the upgrade to Debian 13.
 - [ ] No uptime alerts. Options: Uptime Kuma, or HA notifications. (Backup failures do alert, see [Backups](#backups).)

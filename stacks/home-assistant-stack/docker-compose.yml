@@ -40,15 +40,16 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # 1. Speech-to-Text (Whisper)
-  whisper:
-    container_name: whisper
-    image: rhasspy/wyoming-whisper
-    command: --model small-int8 --language en
-    volumes:
-      - ~/whisper-data:/data
-    environment:
-      - TZ=Europe/Helsinki
-    ports:
-      - "10300:10300"
-    restart: unless-stopped
+  # Speech-to-Text: replaced 2026-11-30 by the native GPU user service whisper-gpu (:10300).
+  # Kept commented out so `docker compose up -d` does not recreate it and clash on :10300.
+  # whisper:
+  #   container_name: whisper
+  #   image: rhasspy/wyoming-whisper
+  #   command: --model small-int8 --language en
+  #   volumes:
+  #     - ~/whisper-data:/data
+  #   environment:
+  #     - TZ=Europe/Helsinki
+  #   ports:
+  #     - "10300:10300"
+  #   restart: unless-stopped
