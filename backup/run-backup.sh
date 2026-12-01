@@ -23,6 +23,9 @@ restic() {
     $IMAGE $*"
 }
 
+# Remove stale locks only (left by a killed run); active locks are kept.
+restic unlock
+
 restic backup --host legion --tag nightly --one-file-system \
   /home/legion/immich \
   /home/legion/homeassistant \
@@ -32,6 +35,24 @@ restic backup --host legion --tag nightly --one-file-system \
   /home/legion/homepage \
   /home/legion/backup \
   /etc-host/fstab \
+  /home/legion/scripts \
+  /home/legion/nordicgreen \
+  /home/legion/ask-claude \
+  /home/legion/tvkiosk \
+  /home/legion/.tvkiosk \
+  /home/legion/garmin-analysis \
+  /home/legion/claude-rc \
+  /home/legion/.config \
+  /home/legion/.local/bin \
+  /home/legion/.local/share/satellite-sounds \
+  /home/legion/.claude/CLAUDE.md \
+  /home/legion/.claude/settings.json \
+  /home/legion/.claude/skills \
+  /home/legion/.claude/projects/-home-legion-claude-rc/memory \
+  --exclude /home/legion/.tvkiosk/chrome \
+  --exclude /home/legion/.local/bin/uv \
+  --exclude /home/legion/.config/google-chrome \
+  --exclude "'*/__pycache__'" \
   --exclude /home/legion/immich/postgres \
   --exclude /home/legion/immich/library/thumbs \
   --exclude /home/legion/immich/library/encoded-video \
