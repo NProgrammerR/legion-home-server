@@ -30,7 +30,7 @@ A single always-on Debian laptop acts as a home server. Everything is declared i
 - **Declarative:** four Compose stacks plus systemd user units; configs live in this repo.
 - **Backed up:** nightly encrypted restic snapshots to a separate disk, with retention, integrity checks and restore tests.
 - **Observable:** Glances, SMART monitoring, a post-reboot health report and phone alerts through Home Assistant when a job fails.
-- **Hardened by habit:** secrets kept out of git, automatic security updates, least-privilege sudo allow-list.
+- **Hardened by habit:** secrets kept out of git, automatic security updates, passwordless sudo for the admin user (the `docker` group already gives root-equivalent access).
 
 ## Contents
 
@@ -171,7 +171,7 @@ The battery acts as a built-in backup power supply, so it is kept at about 60% t
 
 - The user is `legion`, with linger enabled so its user services start at boot.
 - `legion` is in the `docker` group. That is effectively root access.
-- `sudo` asks for a password, except for a short allow-list (apt updates, systemctl service control, smartctl, journalctl, mount/umount and the battery toggle), called by full path with `sudo -n`. The sudoers file itself is not published.
+- `legion` has passwordless sudo for everything ([`system/etc/sudoers.d/legion-nopasswd`](system/etc/sudoers.d/legion-nopasswd)). Scripts use `sudo -n` so they fail instead of hanging if that ever changes.
 - A Claude Code Remote Control session runs as the user service [`claude-rc`](system/systemd-user/claude-rc.service).
 
 ## Maintenance
