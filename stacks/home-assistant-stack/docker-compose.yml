@@ -27,7 +27,7 @@ services:
   #   command --storage-path /data, security_opt apparmor=unconfined (it keeps <id>.json current).
   matter-server:
     container_name: matter-server
-    image: ghcr.io/matter-js/matterjs-server:1.6.0
+    image: ghcr.io/matter-js/matterjs-server:1.6.1
     command: --storage-path /data
     environment:
       - TZ=Europe/Helsinki
