@@ -3,7 +3,11 @@
 #
 #   update-all.sh            = --check: report what is out of date, change nothing
 #   update-all.sh --apply    = back up, apt full-upgrade (incl. Docker), pull + recreate
-#                              every compose stack, health-check, notify the phone
+#                              every compose stack and openwakeword, upgrade the Python
+#                              apps (venvs, glances, uv tools, uv), health-check, notify the phone
+#
+# Report-only (need root or update themselves): Ollama, Claude Code, adb platform-tools,
+# HA update entities (HACS, device firmware), pinned matterjs-server.
 #
 # Before --apply: read the release notes of Home Assistant and Immich for breaking changes.
 # Images that are pinned to a version (matterjs-server) are only reported, never bumped:
@@ -15,6 +19,16 @@ MODE=${1:---check}
 STACKS="home-assistant-stack immich homepage syncthing"
 EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
+# Plain `docker run` containers (not in compose): name|image|run args. Recreated when the image changes.
+SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.3")
+# Python venvs in ~/.local/share: venv|packages to upgrade (only these, plus deps they need)|user service to restart
+PYAPPS=("whisper-gpu-venv|wyoming-faster-whisper|whisper-gpu"
+        "stt-venv|faster-whisper|"
+        "nordicgreen-venv|requests websocket-client|"
+        "media-venv|websocket-client|")
+# wyoming-satellite is installed from git: reinstalled at the latest release tag when that is newer.
+SAT_VENV=/home/legion/.local/share/satellite-venv; SAT_REPO=rhasspy/wyoming-satellite
+UV=/home/legion/.local/bin/uv
 T=$(cat /home/legion/.ha_token)
 LOGDIR=/home/legion/update-logs; mkdir -p "$LOGDIR"
 LOG="$LOGDIR/update-$(date +%F-%H%M).log"
@@ -27,12 +41,21 @@ notify() { curl -sf -m 20 -X POST -H "Authorization: Bearer $T" -H "Content-Type
 ha_version() { curl -s -m 5 -H "Authorization: Bearer $T" http://localhost:8123/api/config \
              | python3 -c 'import sys,json;print(json.load(sys.stdin)["version"])' 2>/dev/null || echo "?"; }
 gh_latest()  { gh api "repos/$1/releases/latest" --jq .tag_name 2>/dev/null || echo "?"; }
+pypi_latest() { curl -s -m 10 "https://pypi.org/pypi/$1/json" \
+             | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])' 2>/dev/null || echo "?"; }
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }  # is $2 newer than $1
+pyver() { "$1/bin/python" -c "import importlib.metadata as m;print(m.version('$2'))" 2>/dev/null || echo "?"; }
+venv_plan() {  # what upgrading would change in a venv ("" = nothing)
+  local v=/home/legion/.local/share/$1 up=() p; shift
+  for p in "$@"; do up+=(--upgrade-package "$p"); done
+  "$UV" pip install -q --python "$v/bin/python" "${up[@]}" "$@" --dry-run 2>&1 | grep -E '^ [-+] '
+}
 
 # Images a stack's containers run vs. what the registry has now (no changes made).
 check_images() {
-  for s in $STACKS; do
-    ( cd /home/legion/$s && docker compose config --images ) 2>/dev/null
-  done | sort -u | while read -r img; do
+  { for s in $STACKS; do
+      ( cd /home/legion/$s && docker compose config --images ) 2>/dev/null
+    done; for e in "${SOLO[@]}"; do echo "$e" | cut -d'|' -f2; done; } | sort -u | while read -r img; do
     cur=$(docker image inspect -f '{{index .RepoDigests 0}}' "$img" 2>/dev/null | cut -d@ -f2)
     new=$(docker buildx imagetools inspect "$img" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"')
     if [ -z "$new" ]; then echo "  ?        $img (registry not reachable)"
@@ -50,6 +73,33 @@ report_pending() {
   say "matterjs-server (pinned): running $(docker inspect -f '{{.Config.Image}}' matter-server | cut -d: -f2), latest release $(gh_latest matter-js/matterjs-server)"
   say "Immich: latest release $(gh_latest immich-app/immich) (compose tracks the v3 tag)"
   say "Images:"; check_images | tee -a "$LOG"
+  say "Python apps:"
+  for a in "${PYAPPS[@]}"; do
+    IFS='|' read -r v pk svc <<<"$a"
+    plan=$(venv_plan "$v" $pk | tr '\n' ' ')
+    say "  $v ($pk): ${plan:-current}"
+  done
+  si=$(pyver "$SAT_VENV" wyoming-satellite); sl=$(gh_latest $SAT_REPO)
+  newer "$si" "${sl#v}" && say "  satellite-venv (wyoming-satellite): UPDATE $si -> $sl" || say "  satellite-venv (wyoming-satellite): current ($si, latest $sl)"
+  gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest glances)
+  newer "$gi" "$gl" && say "  glances (pip --user): UPDATE $gi -> $gl" || say "  glances (pip --user): current ($gi)"
+  "$UV" tool list 2>/dev/null | grep -v '^-' | while read -r t tv; do
+    tl=$(pypi_latest "$t"); newer "${tv#v}" "$tl" && say "  uv tool $t: UPDATE ${tv#v} -> $tl" || say "  uv tool $t: current (${tv#v})"
+  done
+  ui=$("$UV" --version | awk '{print $2}'); ul=$(gh_latest astral-sh/uv)
+  newer "$ui" "$ul" && say "  uv: UPDATE $ui -> $ul" || say "  uv: current ($ui)"
+  say "Report only (update by hand):"
+  oi=$(ollama --version 2>/dev/null | awk '{print $NF}'); ol=$(gh_latest ollama/ollama)
+  newer "$oi" "${ol#v}" && say "  Ollama: $oi -> $ol available (needs root: curl -fsSL https://ollama.com/install.sh | sh)" || say "  Ollama: current ($oi)"
+  say "  Claude Code: $(/home/legion/.local/bin/claude --version 2>/dev/null | awk '{print $1}') (updates itself)"
+  say "  adb platform-tools: $(/home/legion/.local/platform-tools/adb version 2>/dev/null | awk '/^Version/{print $2}')"
+  hu=$(curl -s -m 10 -H "Authorization: Bearer $T" http://localhost:8123/api/states | python3 -c '
+import sys,json
+for s in json.load(sys.stdin):
+    if s["entity_id"].startswith("update.") and s["state"]=="on":
+        a=s["attributes"]; print("   ", a.get("friendly_name",s["entity_id"]), a.get("installed_version"), "->", a.get("latest_version"))' 2>/dev/null)
+  say "  HA update entities with an update: ${hu:+
+$hu}${hu:-none}"
   [ -f /var/run/reboot-required ] && say "A reboot is required (kernel/libc update installed earlier)."
 }
 
@@ -116,6 +166,59 @@ for s in $STACKS; do
   say "== $s"
   ( cd /home/legion/$s && docker compose pull -q && docker compose up -d --remove-orphans ) >>"$LOG" 2>&1 \
     || PROBLEMS+=("$s: pull/up failed")
+done
+
+# 3b. Plain docker-run containers: pull, recreate if the image changed (old one kept until the new runs).
+for e in "${SOLO[@]}"; do
+  IFS='|' read -r name img args <<<"$e"
+  say "== $name"
+  docker pull -q "$img" >>"$LOG" 2>&1 || { PROBLEMS+=("$name: pull failed"); continue; }
+  [ "$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$img")" ] && { say "current"; continue; }
+  docker rename "$name" "$name-old" && docker stop "$name-old" >>"$LOG" 2>&1
+  if docker run -d --name "$name" ${args/IMG/$img} >>"$LOG" 2>&1; then
+    docker rm "$name-old" >>"$LOG" 2>&1; say "recreated"
+  else
+    docker rm -f "$name" >/dev/null 2>&1; docker rename "$name-old" "$name"; docker start "$name" >>"$LOG" 2>&1
+    PROBLEMS+=("$name: recreate failed, old container restored")
+  fi
+done
+
+# 3c. Python apps. Versions before/after are logged so a bad upgrade can be pinned back.
+RESTART=()
+for a in "${PYAPPS[@]}"; do
+  IFS='|' read -r v pk svc <<<"$a"
+  plan=$(venv_plan "$v" $pk); [ -z "$plan" ] && continue
+  say "== $v"; echo "$plan" | tee -a "$LOG"
+  up=(); for p in $pk; do up+=(--upgrade-package "$p"); done
+  "$UV" pip install -q --python "/home/legion/.local/share/$v/bin/python" "${up[@]}" $pk >>"$LOG" 2>&1 \
+    && { [ -n "$svc" ] && RESTART+=("$svc"); } || PROBLEMS+=("$v: upgrade failed")
+done
+si=$(pyver "$SAT_VENV" wyoming-satellite); sl=$(gh_latest $SAT_REPO)
+if newer "$si" "${sl#v}"; then
+  say "== wyoming-satellite $si -> $sl"
+  "$UV" pip install -q --python "$SAT_VENV/bin/python" "wyoming-satellite @ git+https://github.com/$SAT_REPO.git@$sl" >>"$LOG" 2>&1 \
+    && RESTART+=(wyoming-satellite) || PROBLEMS+=("wyoming-satellite: upgrade failed")
+fi
+gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest glances)
+if newer "$gi" "$gl"; then
+  say "== glances $gi -> $gl"
+  python3 -m pip install -q --user --upgrade --break-system-packages "glances==$gl" >>"$LOG" 2>&1 \
+    && RESTART+=(glances-web) || PROBLEMS+=("glances: upgrade failed")
+fi
+say "== uv tools"; "$UV" tool upgrade --all >>"$LOG" 2>&1 || PROBLEMS+=("uv tool upgrade failed")
+ui=$("$UV" --version | awk '{print $2}'); ul=$(gh_latest astral-sh/uv)
+if newer "$ui" "$ul"; then
+  say "== uv $ui -> $ul"
+  d=$(mktemp -d); f=uv-x86_64-unknown-linux-gnu.tar.gz; u=https://github.com/astral-sh/uv/releases/download/$ul/$f
+  if curl -sfL -m 120 -o "$d/$f" "$u" && curl -sfL -m 30 -o "$d/$f.sha256" "$u.sha256" \
+     && ( cd "$d" && sha256sum -c "$f.sha256" >/dev/null ) && tar -xzf "$d/$f" -C "$d"; then
+    cp "$UV" "$UV.old" && install -m 755 "$d/uv-x86_64-unknown-linux-gnu/uv" "$UV" && say "uv now $("$UV" --version)"
+  else PROBLEMS+=("uv: download/verify failed"); fi
+  rm -rf "$d"
+fi
+for svc in "${RESTART[@]}"; do
+  systemctl --user restart "$svc"; sleep 5
+  systemctl --user is-active -q "$svc" && say "restarted $svc: active" || PROBLEMS+=("$svc not active after upgrade")
 done
 
 # 4. Check everything came back.
