@@ -13,7 +13,7 @@ A single always-on Debian laptop acts as a home server. Everything is declared i
                  LAN clients (laptop, phone, TV)
                               |
    +--------------------------+---------------------------+
-   |  legion: Debian 12, wired, no cloud dependency       |
+   |  legion: Debian 13, wired, no cloud dependency       |
    |                                                      |
    |  Docker Compose stacks          Native / systemd     |
    |  - Home Assistant + Matter      - Ollama (GPU)       |
@@ -53,13 +53,13 @@ A Lenovo Legion 5 15ACH6 laptop, running headless with the lid closed (`HandleLi
 | Part | Detail |
 |---|---|
 | CPU | AMD Ryzen 5 5600H (6 cores / 12 threads) |
-| GPU | NVIDIA RTX 3050 Ti Laptop (driver 535), used by Ollama |
+| GPU | NVIDIA RTX 3050 Ti Laptop (driver 550), used by Ollama and whisper-gpu |
 | RAM | 16 GB |
 | Disk 1 | Samsung 256 GB NVMe (`nvme1n1`): system, Docker, all data |
 | Disk 2 | WD SN730 512 GB NVMe (`nvme0n1`): backups only, `/mnt/backup` |
 | Network | Wired `eno1`, LAN IP **192.168.1.X**. Router: OpenWrt at 192.168.1.X |
 | Battery | 60 Wh, held at about 60% by Conservation Mode (see [Battery](#battery)) |
-| OS | Debian 12 (bookworm), kernel 6.1, Docker 29 with Compose |
+| OS | Debian 13 (trixie), kernel 6.12, Python 3.13, Docker 29 with Compose |
 
 ## Services
 
@@ -197,7 +197,7 @@ journalctl --user -u backup.service -n 20  # last backup
 
 ## Rebuild from scratch
 
-1. Install Debian 12 and create the user `legion`. Install Docker and the Compose plugin, add `legion` to the `docker` group, and run `loginctl enable-linger legion`.
+1. Install Debian 13 and create the user `legion`. Install Docker and the Compose plugin, add `legion` to the `docker` group, and run `loginctl enable-linger legion`.
 2. Set `HandleLidSwitch=ignore` in `/etc/systemd/logind.conf`.
 3. Mount the backup disk: add the line from `system/etc/fstab.backup-line` to `/etc/fstab`, then run `mkdir /mnt/backup && mount -a`.
 4. Restore the data folders from restic (see [Backups](#backups)). This brings back `~/homeassistant`, `~/matter-server`, `~/immich`, `~/syncthing`, `~/homepage`, the compose files and `~/backup`.
@@ -228,7 +228,7 @@ journalctl --user -u backup.service -n 20  # last backup
 - [x] Docker log limits: [`system/etc/docker/daemon.json`](system/etc/docker/daemon.json) (json-file, 3 × 10 MB per container), 2026-11-25.
 - [x] Old `whisper` container commented out of the HA compose file 2026-12-01 (replaced by `whisper-gpu`), so `docker compose up -d` no longer recreates it. `update-all.sh` / `post-reboot-check.sh` now expect `openwakeword` instead, and the reboot check also checks `whisper-gpu`, `wyoming-satellite` and `ask-claude`. Leftovers: image `rhasspy/wyoming-whisper` (1.6 GB) and `~/whisper-data` (286 MB).
 - [x] `openwakeword` (plain `docker run`) is updated by `update-all.sh` since 2026-12-02 (recreated with the same args when its image changes).
-- [ ] Debian 12 is on LTS-only security support; plan the upgrade to Debian 13.
+- [x] Upgraded Debian 12 → 13.8 (trixie) on 2026-12-02; runbook: `docs/debian13-upgrade.md`.
 - [ ] No uptime alerts. Options: Uptime Kuma, or HA notifications. (Backup failures do alert, see [Backups](#backups).)
 - [x] Power cuts: [`scripts/power-watch.sh`](scripts/power-watch.sh) (user unit `power-watch`) notifies the phone when mains is lost/restored and powers off cleanly at ≤15% battery. The machine then stays off until the power button is pressed.
 - [x] Drive health: `smartmontools` installed 2026-11-10 (`smartd` running). Both NVMe drives PASSED, 1–2% wear, no media errors. Check: `sudo -n /usr/sbin/smartctl -H -A /dev/nvme0n1`. smartd's warnings only go to the journal, so nothing alerts on them yet.
