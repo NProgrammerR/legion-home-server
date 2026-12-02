@@ -9,13 +9,18 @@
 # Report-only (need root or update themselves): Ollama, Claude Code, adb platform-tools,
 # HA update entities (HACS, device firmware), pinned matterjs-server.
 #
-# Before --apply: read the release notes of Home Assistant and Immich for breaking changes.
+#   update-all.sh --apply --force = same, even if the risk check BLOCKs
+#
+# Both modes run update-risks.py first: preconditions (disk, power, backup, HA config check,
+# container health), apt simulation, and the release notes of everything that would change
+# (HA breaking changes matched to the integrations in use, Immich, images, uv, ...).
+# BLOCK = --apply aborts; WARN = read before applying. Still skim HA/Immich notes yourself.
 # Images that are pinned to a version (matterjs-server) are only reported, never bumped:
 # change the tag in the compose file by hand.
 # Log: ~/update-logs/update-<date>.log
 set -uo pipefail
 
-MODE=${1:---check}
+MODE=${1:---check}; FORCE=${2:-}
 STACKS="home-assistant-stack immich homepage syncthing"
 EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
@@ -52,10 +57,19 @@ venv_plan() {  # what upgrading would change in a venv ("" = nothing)
 }
 
 # Images a stack's containers run vs. what the registry has now (no changes made).
-check_images() {
+all_images() {
   { for s in $STACKS; do
       ( cd /home/legion/$s && docker compose config --images ) 2>/dev/null
-    done; for e in "${SOLO[@]}"; do echo "$e" | cut -d'|' -f2; done; } | sort -u | while read -r img; do
+    done; for e in "${SOLO[@]}"; do echo "$e" | cut -d'|' -f2; done; } | sort -u
+}
+risk_check() {  # $1 = --post for the after-apt kernel/driver check
+  say "== Risk check${1:+ (after apt)}"
+  EXPECTED="$EXPECTED" MATTER_PROBE="$MATTER_PROBE" IMAGES="$(all_images)" PYAPPS="$(printf '%s\n' "${PYAPPS[@]}")" \
+    /usr/bin/python3 -I /home/legion/scripts/update-risks.py ${1:-} 2>&1 | tee -a "$LOG"
+  return "${PIPESTATUS[0]}"
+}
+check_images() {
+  all_images | while read -r img; do
     cur=$(docker image inspect -f '{{index .RepoDigests 0}}' "$img" 2>/dev/null | cut -d@ -f2)
     new=$(docker buildx imagetools inspect "$img" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"')
     if [ -z "$new" ]; then echo "  ?        $img (registry not reachable)"
@@ -126,6 +140,7 @@ health_check() {
 
 if [ "$MODE" = "--check" ]; then
   report_pending
+  risk_check
   say "(check only, nothing changed. Log: $LOG)"
   exit 0
 fi
@@ -133,6 +148,12 @@ fi
 
 say "== Update run $(date '+%F %T')"
 report_pending
+risk_check; rc=$?
+WARNS=$(grep -c '^WARN:' "$LOG")
+if [ $rc -eq 2 ] && [ "$FORCE" != "--force" ]; then
+  say "ABORT: risk check BLOCKed (see above). Fix it, or rerun with --apply --force."
+  notify "legion update aborted" "$(grep '^BLOCK:' "$LOG" | cut -c8- | tr '\n' ';')"; exit 1
+fi
 BEFORE_HA=$(ha_version)
 
 # 1. Backup first. Refuse to continue without it.
@@ -160,6 +181,7 @@ if [ -n "$PKGS" ]; then
   [ "$left" -gt 0 ] && say "still upgradable after run: $left (held back or needs new packages)"
 fi
 for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 5; done
+risk_check --post; tail -3 "$LOG" | grep -q 'NVIDIA module missing' && PROBLEMS+=("NVIDIA module missing for the new kernel: don't reboot")
 
 # 3. Containers: pull and recreate the ones whose image changed.
 for s in $STACKS; do
@@ -231,7 +253,7 @@ docker image prune -f --filter until=720h >>"$LOG" 2>&1
 AFTER_HA=$(ha_version)
 say "== Done: ${#PROBLEMS[@]} problem(s)"; for p in "${PROBLEMS[@]}"; do say "  - $p"; done
 if [ ${#PROBLEMS[@]} -eq 0 ]; then
-  notify "legion updated: all OK" "HA $BEFORE_HA -> $AFTER_HA, all containers up. Log: $LOG"
+  notify "legion updated: all OK" "HA $BEFORE_HA -> $AFTER_HA, all containers up. $WARNS risk warning(s) were reported. Log: $LOG"
 else
   notify "legion update: ${#PROBLEMS[@]} problem(s)" "$(printf '%s; ' "${PROBLEMS[@]}") Log: $LOG"
   exit 1
