@@ -216,8 +216,7 @@ Done items are recorded in [`docs/server-notes.md`](docs/server-notes.md) and th
 - [ ] **No off-site backup.** Both copies are in the same laptop. Add a second restic repository (Backblaze B2, or the t470s).
 - [ ] **No uptime alerts.** Nothing notifies if HA, Immich or the whole machine goes down. Options: Uptime Kuma, or an HA/phone check from outside the server. (Backup failures, power loss and SMART warnings do alert.)
 - [ ] **Restore only tested once** (first snapshot, checksum compare). Weekly `restic check --read-data-subset=5%` checks integrity, but nobody test-restores HA or the Immich DB dump. Do a yearly restore drill.
-- [ ] **Hostname is still `debian`** (`hostnamectl`), not `legion`: shows in the journal, prompts and mDNS. Restic already uses `--host legion`. Fix: `hostnamectl set-hostname legion` and update `/etc/hosts`.
-- [ ] **Glances web UI has no password** (`glances -w -B 0.0.0.0`): anyone on the LAN/VPN sees processes and command lines. Add `--password` or bind to localhost and reach it through Homepage.
+- [ ] Glances web UI has no password (accepted: LAN/VPN only; it shows processes and command lines).
 - [ ] Syncthing GUI has no password (accepted: LAN/VPN only).
 - [ ] Plain HTTP only: HA and Immich logins cross the LAN/VPN unencrypted. Low priority while everything is LAN/VPN only; a reverse proxy with a local CA would fix it.
 - [ ] Several images run on `:latest` (Homepage, qBittorrent, Syncthing, openWakeWord, docker-socket-proxy), so a bad upstream release can't be rolled back by tag. Pin versions, or have `update-all.sh` record the previous image digest.
