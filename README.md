@@ -53,10 +53,10 @@ A Lenovo Legion 5 15ACH6 laptop, running headless with the lid closed (`HandleLi
 | Part | Detail |
 |---|---|
 | CPU | AMD Ryzen 5 5600H (6 cores / 12 threads) |
-| GPU | NVIDIA RTX 3050 Ti Laptop (driver 550), used by Ollama and whisper-gpu |
+| GPU | NVIDIA RTX 3050 Ti Laptop (driver 550), used by whisper-gpu (and Ollama, disabled) |
 | RAM | 16 GB |
-| Disk 1 | Samsung 256 GB NVMe (`nvme1n1`): system, Docker, all data |
-| Disk 2 | WD SN730 512 GB NVMe (`nvme0n1`): backups only, `/mnt/backup` |
+| Disk 1 | Samsung 256 GB NVMe (`nvme0n1` since kernel 6.12; names can swap between boots): system, Docker, all data |
+| Disk 2 | WD SN730 512 GB NVMe (`nvme1n1`): backups only, `/mnt/backup` (mounted by UUID) |
 | Network | Wired `eno1`, LAN IP **192.168.1.X**. Router: OpenWrt at 192.168.1.X |
 | Battery | 60 Wh, held at about 60% by Conservation Mode (see [Battery](#battery)) |
 | OS | Debian 13 (trixie), kernel 6.12, Python 3.13, Docker 29 with Compose |
@@ -112,12 +112,12 @@ All the ports above listen on every interface. Since 2026-11-25 `ufw` filters wh
 ## Storage
 
 ```
-nvme1n1 (Samsung 256 GB)
+nvme0n1 (Samsung 256 GB)
 ├─ p1  512M  vfat   /boot/efi
 ├─ p2  237G  ext4   /          (system + Docker + all service data)
 └─ p3  977M  swap   (+ /swapfile)
 
-nvme0n1 (WD SN730 512 GB)   whole-disk ext4, label "backup", no partition table
+nvme1n1 (WD SN730 512 GB)   whole-disk ext4, label "backup", no partition table
 └─ /mnt/backup   restic repository in /mnt/backup/restic
 ```
 
@@ -211,29 +211,17 @@ journalctl --user -u backup.service -n 20  # last backup
 
 ## Known gaps / to do
 
+Done items are recorded in [`docs/server-notes.md`](docs/server-notes.md) and the git history.
+
 - [ ] **No off-site backup.** Both copies are in the same laptop. Add a second restic repository (Backblaze B2, or the t470s).
-- [x] Firewall: `ufw` enabled 2026-11-25, LAN-only, only the ports in use (see [Ports](#services)). Off switch: `sudo -n /usr/sbin/ufw disable`.
-- [ ] Ollama listens on `0.0.0.0` with no authentication. ufw now blocks it from the LAN; binding it to localhost would be cleaner.
-- [x] SSH is keys only since 2026-11-25 (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`).
-- [x] Automatic security updates: `unattended-upgrades` enabled 2026-11-10 via [`system/etc/apt/apt.conf.d/20auto-upgrades`](system/etc/apt/apt.conf.d/20auto-upgrades) (default origins: Debian and Debian-Security only, so Docker's repo is never auto-upgraded; no automatic reboots). Log: `/var/log/unattended-upgrades/`.
-- [x] Removed the unsigned Espressif apt source (2026-11-10). Backup copy: `/etc/apt/espressif-eim.list.bak-20261110`. `~/.espressif` and the `eim` package are still installed.
-- [x] 2026-11-10: all apt updates installed, Docker 29.9.3 included, then rebooted into kernel 6.1.0-54. This was also the first reboot test of Conservation Mode: it stayed on. Post-reboot check: 0 problems.
-- [x] ~~`eno1` set up both by ifupdown and NetworkManager~~ Fixed 2026-11-25: `eno1` is managed only by NetworkManager (`system/etc/NetworkManager/system-connections/eno1.nmconnection`: DHCPv4, IPv6 auto, WoL magic); `/etc/network/interfaces` has only `lo`. Old config backed up in `/etc/network/backup-20261125/`. `scripts/network-rollback-check.sh` (one-shot user unit) rolls it back and reboots if `eno1` has no network within 4 min of boot.
-- [x] RTC switched from local time (Windows leftover) to UTC on 2026-11-25 (`timedatectl set-local-rtc 0`). The clock no longer runs 1 h fast at boot.
-- [x] HA shut down uncleanly on reboot (Docker's 10 s stop timeout): `stop_grace_period: 60s` added 2026-11-25.
-- [x] HA Bluetooth: `hci0` was rfkill soft-blocked at boot (HA misreported it as missing capabilities). Fixed 2026-11-25 with [`80-bluetooth-unblock.rules`](system/etc/udev/rules.d/80-bluetooth-unblock.rules).
-- [x] Cleanup 2026-11-25: removed `~/.espressif` (unused ESP-IDF toolchain), pip/Homebrew caches and 18 autoremovable packages, ~13 GB.
-- [x] Update routine: [`scripts/update-all.sh`](scripts/update-all.sh), run by hand monthly. `--check` (default) lists pending apt packages, image updates and HA/Immich/matterjs-server versions; `--apply` backs up with restic first, runs `apt full-upgrade` (Docker included), pulls and recreates every stack (incl. qBittorrent) and openwakeword, upgrades the Python apps (whisper/satellite venvs, glances, uv tools, uv), health-checks and notifies the phone. Ollama, Claude Code, adb and HA update entities are reported only. Both modes first run [`scripts/update-risks.py`](scripts/update-risks.py): preconditions (disk, power, backup, HA config check, container health), an apt simulation, NVIDIA-module-vs-kernel check, and release-note scanning (HA breaking changes matched to the integrations in use, Immich, images, uv); a BLOCK stops `--apply` unless `--force`. Logs in `~/update-logs/`.
-- [x] Matter: migrated 2026-11-25 from the archived `python-matter-server` to [`matterjs-server`](https://github.com/matter-js/matterjs-server) 1.6.1 (pinned; 1.6.0 until 2026-12-02). Same data dir and WebSocket; the DIRIGERA kept its pairing.
-- [x] First `update-all.sh --apply` run 2026-11-25: HA 2026.10.2 → 2026.11.3, Immich 3.3.6 → 3.4.2, Docker 29.9.3 → 29.10.1, Homepage/Syncthing/Whisper images. 0 problems.
-- [x] Docker log limits: [`system/etc/docker/daemon.json`](system/etc/docker/daemon.json) (json-file, 3 × 10 MB per container), 2026-11-25.
-- [x] Old `whisper` container commented out of the HA compose file 2026-12-01 (replaced by `whisper-gpu`), so `docker compose up -d` no longer recreates it. `update-all.sh` / `post-reboot-check.sh` now expect `openwakeword` instead, and the reboot check also checks `whisper-gpu`, `wyoming-satellite` and `ask-claude`. Leftovers: image `rhasspy/wyoming-whisper` (1.6 GB) and `~/whisper-data` (286 MB).
-- [x] `openwakeword` (plain `docker run`) is updated by `update-all.sh` since 2026-12-02 (recreated with the same args when its image changes).
-- [x] Upgraded Debian 12 → 13.8 (trixie) on 2026-12-02; runbook: `docs/debian13-upgrade.md`.
-- [ ] No uptime alerts. Options: Uptime Kuma, or HA notifications. (Backup failures do alert, see [Backups](#backups).)
-- [x] Power cuts: [`scripts/power-watch.sh`](scripts/power-watch.sh) (user unit `power-watch`) notifies the phone when mains is lost/restored and powers off cleanly at ≤15% battery. The machine then stays off until the power button is pressed.
-- [x] Drive health: `smartmontools` installed 2026-11-10 (`smartd` running). Both NVMe drives PASSED, 1–2% wear, no media errors. Check: `sudo -n /usr/sbin/smartctl -H -A /dev/nvme0n1`. smartd's warnings only go to the journal, so nothing alerts on them yet.
-- [x] HA's own backups: daily at 02:30 to `~/homeassistant/backups` (DB included, unencrypted, 3 copies), so the 03:00 restic run always has a consistent copy of the database. Since 2026-11-25.
+- [ ] **No uptime alerts.** Nothing notifies if HA, Immich or the whole machine goes down. Options: Uptime Kuma, or an HA/phone check from outside the server. (Backup failures, power loss and SMART warnings do alert.)
+- [ ] **Restore only tested once** (first snapshot, checksum compare). Weekly `restic check --read-data-subset=5%` checks integrity, but nobody test-restores HA or the Immich DB dump. Do a yearly restore drill.
+- [ ] **Hostname is still `debian`** (`hostnamectl`), not `legion`: shows in the journal, prompts and mDNS. Restic already uses `--host legion`. Fix: `hostnamectl set-hostname legion` and update `/etc/hosts`.
+- [ ] **Glances web UI has no password** (`glances -w -B 0.0.0.0`): anyone on the LAN/VPN sees processes and command lines. Add `--password` or bind to localhost and reach it through Homepage.
+- [ ] Syncthing GUI has no password (accepted: LAN/VPN only).
+- [ ] Plain HTTP only: HA and Immich logins cross the LAN/VPN unencrypted. Low priority while everything is LAN/VPN only; a reverse proxy with a local CA would fix it.
+- [ ] Several images run on `:latest` (Homepage, qBittorrent, Syncthing, openWakeWord, docker-socket-proxy), so a bad upstream release can't be rolled back by tag. Pin versions, or have `update-all.sh` record the previous image digest.
+- [ ] After a battery power-off the server stays off until someone presses the power button. Check the BIOS for a power-on-with-AC option.
 
 ## Repo layout
 
