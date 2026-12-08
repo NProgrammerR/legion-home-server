@@ -114,22 +114,6 @@ automation jarvis_mute:
 assist_pipeline:
   debug_recording_dir: /config/assist_recordings
 
-# One-shot reminder to review the recordings / decide on retraining "Hey Jarvis" (added 2026-11-30; safe to delete after 2026-12-03).
-automation voice_review_reminder:
-  - id: voice_review_reminder_20261203
-    alias: Remind - review voice recordings (2026-12-03)
-    triggers:
-      - trigger: time
-        at: "18:00:00"
-    conditions:
-      - condition: template
-        value_template: "{{ now().date() | string == '2026-12-03' }}"
-    actions:
-      - action: notify.mobile_app_phone
-        data:
-          title: "Jarvis: review voice recordings"
-          message: "3 days of voice commands are recorded. Open Claude Code and ask it to review the Jarvis recordings and decide whether to retrain the wake word or Whisper."
-
 # "Hey Jarvis, turn the news on" -> latest Yle Uutiset (Areena) in Legion kiosk on TV HDMI3, volume 15. Added 2026-11-30.
 script news:
   jarvis_news:

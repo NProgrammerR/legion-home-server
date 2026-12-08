@@ -5,7 +5,7 @@ Wants=pipewire-pulse.service
 
 [Service]
 Environment=XDG_RUNTIME_DIR=/run/user/1000
-ExecStart=%h/.local/share/satellite-venv/bin/python -m wyoming_satellite --name Legion --uri tcp://0.0.0.0:10700 --mic-command "parec --raw --device=mic_denoised --rate=16000 --channels=1 --format=s16le" --snd-command "pacat --playback --raw --device=mic_denoise_ref --rate=22050 --channels=1 --format=s16le" --wake-uri tcp://127.0.0.1:10400 --wake-word-name hey_jarvis --awake-wav %h/.local/share/satellite-sounds/awake.wav --done-wav %h/.local/share/satellite-sounds/done.wav
+ExecStart=%h/.local/share/satellite-venv/bin/python -m wyoming_satellite --name Legion --uri tcp://0.0.0.0:10700 --mic-command "parec --latency-msec=30 --raw --device=mic_denoised --rate=16000 --channels=1 --format=s16le" --snd-command "pacat --playback --latency-msec=100 --raw --device=mic_denoise_ref --rate=22050 --channels=1 --format=s16le" --wake-uri tcp://127.0.0.1:10400 --wake-word-name hey_jarvis --awake-wav %h/.local/share/satellite-sounds/awake.wav --done-wav %h/.local/share/satellite-sounds/done.wav
 Restart=always
 RestartSec=5
 
