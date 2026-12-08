@@ -3,7 +3,7 @@
 # pushes a summary to the phone via Home Assistant, then disables its own unit.
 # Re-arm before a planned reboot: systemctl --user enable post-reboot-check.service
 OUT=/home/legion/post-reboot-report.txt
-EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
+EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage dockerproxy syncthing qbittorrent"
 dk() { sg docker -c "$*"; }
 
 # Wait up to 10 min for HA's API (it comes up last) so the notification can be sent.

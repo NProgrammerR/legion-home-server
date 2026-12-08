@@ -1,4 +1,19 @@
 services:
+  # Read-only Docker API for Homepage's container status widgets (raw socket stays out of Homepage).
+  dockerproxy:
+    container_name: dockerproxy
+    image: ghcr.io/tecnativa/docker-socket-proxy:latest
+    environment:
+      - CONTAINERS=1   # GET /containers (status, stats)
+      - POST=0         # no write calls
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+    restart: unless-stopped
+
   homepage:
     container_name: homepage
     image: ghcr.io/gethomepage/homepage:latest
@@ -6,8 +21,9 @@ services:
       - 3000:3000
     volumes:
       - ./config:/app/config
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
       - TZ=Europe/Helsinki
       - HOMEPAGE_ALLOWED_HOSTS=192.168.1.X:3000,localhost:3000
+    depends_on:
+      - dockerproxy
     restart: unless-stopped

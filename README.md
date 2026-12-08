@@ -76,7 +76,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | Nordic Green sync | n/a | user timer `nordicgreen-sync` (every 3 h) | Imports hourly electricity use and cost into HA statistics ([`nordicgreen/sync.py`](nordicgreen/sync.py)); shown on the Energy dashboard |
 | TV watch | n/a | user service `tv-watch` ([`scripts/tv-watch.sh`](scripts/tv-watch.sh)) | Stops Moonlight / kiosk playback when the TV turns off |
 | Immich | http://192.168.1.X:2283 | `immich` (server, ML, Postgres, Valkey) | Photo library |
-| Homepage | http://192.168.1.X:3000 | `homepage` | Dashboard linking every service |
+| Homepage | http://192.168.1.X:3000 | `homepage` + `dockerproxy` | Dashboard linking every service; container status comes through a read-only Docker socket proxy (no raw socket in the web app) |
 | Syncthing | http://192.168.1.X:8384 (GUI), :22000 | `syncthing`, host network | File sync (`~/syncthing/vaults`) |
 | qBittorrent | http://192.168.1.X:8080 (WebUI), :6881 | `qbittorrent` ([compose](stacks/qbittorrent/compose.yaml)) | Torrent client, downloads to `/mnt/backup/torrents` |
 | Ollama | :11434 | system service `ollama` | Local LLM runtime on the GPU; disabled since 2026-12-08 (no models) |
