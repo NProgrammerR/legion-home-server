@@ -40,6 +40,7 @@ restic backup --host legion --tag nightly --one-file-system \
   /home/legion/ask-claude \
   /home/legion/tvkiosk \
   /home/legion/.tvkiosk \
+  /home/legion/qbittorrent \
   /home/legion/garmin-analysis \
   /home/legion/claude-rc \
   /home/legion/.config \

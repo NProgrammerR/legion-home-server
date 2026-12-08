@@ -21,8 +21,8 @@
 set -uo pipefail
 
 MODE=${1:---check}; FORCE=${2:-}
-STACKS="home-assistant-stack immich homepage syncthing"
-EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing"
+STACKS="home-assistant-stack immich homepage syncthing qbittorrent"
+EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage syncthing qbittorrent"
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
 # Plain `docker run` containers (not in compose): name|image|run args. Recreated when the image changes.
 SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.5 --trigger-level 2")
