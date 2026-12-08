@@ -78,7 +78,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | Immich | http://192.168.1.X:2283 | `immich` (server, ML, Postgres, Valkey) | Photo library |
 | Homepage | http://192.168.1.X:3000 | `homepage` | Dashboard linking every service |
 | Syncthing | http://192.168.1.X:8384 (GUI), :22000 | `syncthing`, host network | File sync (`~/syncthing/vaults`) |
-| Ollama | :11434 | system service `ollama` | Local LLM runtime on the GPU (no models installed since 2026-11-10) |
+| Ollama | :11434 | system service `ollama` | Local LLM runtime on the GPU; disabled since 2026-12-08 (no models) |
 | Glances | http://192.168.1.X:61208 | user service `glances-web` | System monitor |
 | Apache | (off) | system service, **stopped and disabled 2026-11-10** | Was only the Debian default page |
 | raspotify | :4070 (zeroconf) | system service | Spotify Connect speaker. Port pinned with `LIBRESPOT_ZEROCONF_PORT=4070` in `/etc/raspotify/conf` |
@@ -93,7 +93,7 @@ All the ports above listen on every interface. Since 2026-11-25 `ufw` filters wh
 - From the LAN only (192.168.1.X/24, IPv6 ULA `fc00::/7`, link-local `fe80::/10`): TCP 22, 8123, 5580, 5540, 8384, 22000, 61208, 18555, 4070, 2283, 3000, 10300, and all UDP. UDP is left open on the LAN because Matter, Thread, mDNS and SSDP use random ports. The phone's VPN subnet `10.0.100.0/24` gets the same TCP ports and all UDP (without it the HA app shows "Connection lost" whenever the phone VPN is on).
 - Docker networks (172.16.0.0/12) may reach host services (Homepage widgets query HA and Glances).
 - Ollama (:11434) is not opened to the LAN.
-- Caveat: ports published by Docker (2283, 3000, 10300) bypass ufw, because Docker writes its own iptables rules. They are listed anyway, so the rules match the intent.
+- Ports published by Docker bypass ufw, because Docker writes its own iptables rules. A `DOCKER-USER` block in `/etc/ufw/after.rules` / `after6.rules` ([`system/etc/ufw/`](system/etc/ufw)) applies the same LAN/VPN-only policy to them.
 
 ### Data folders
 

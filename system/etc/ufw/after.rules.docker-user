@@ -1,0 +1,14 @@
+# BEGIN docker-user (2026-12-08): docker-published ports bypass ufw; only LAN/VPN may reach them
+*filter
+:DOCKER-USER - [0:0]
+-F DOCKER-USER
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+-A DOCKER-USER -s 192.168.1.X/24 -j RETURN
+-A DOCKER-USER -s 10.0.100.0/24 -j RETURN
+-A DOCKER-USER -p tcp --dport 6881 -j RETURN
+-A DOCKER-USER -p udp --dport 6881 -j RETURN
+-A DOCKER-USER -i eno1 -j DROP
+-A DOCKER-USER -i wlp+ -j DROP
+-A DOCKER-USER -j RETURN
+COMMIT
+# END docker-user

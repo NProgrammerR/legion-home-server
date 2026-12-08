@@ -35,7 +35,7 @@ PROBLEMS=()
   echo "Docker: $(dk "docker version --format '{{.Server.Version}}'")"
 
   echo; echo "Services:"
-  for s in ssh ollama raspotify smartd NetworkManager docker; do
+  for s in ssh raspotify smartd NetworkManager docker; do
     a=$(systemctl is-active $s); echo "  $s: $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
   done
   for s in glances-web backup.timer whisper-gpu wyoming-satellite ask-claude; do

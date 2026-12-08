@@ -28,7 +28,6 @@ MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachab
 SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.5 --trigger-level 2")
 # Python venvs in ~/.local/share: venv|packages to upgrade (only these, plus deps they need)|user service to restart
 PYAPPS=("whisper-gpu-venv|wyoming-faster-whisper|whisper-gpu"
-        "stt-venv|faster-whisper|"
         "nordicgreen-venv|requests websocket-client|"
         "media-venv|websocket-client|")
 # wyoming-satellite is installed from git: reinstalled at the latest release tag when that is newer.
