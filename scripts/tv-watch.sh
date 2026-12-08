@@ -1,8 +1,8 @@
 #!/bin/bash
 # Stop TV streaming on legion when the TV is off/standby:
 # kills Moonlight (tvmon stream) and sends the kiosk Chrome back to its home page.
-# Polls the TV's REST API; "off" = PowerState != on, or unreachable, for 3 checks in a row.
-TV=192.168.1.X; INTERVAL=15; NEED=3
+# Polls the TV's REST API; "off" = PowerState != on, or unreachable, for 2 checks in a row (~6s).
+TV=192.168.1.X; INTERVAL=3; NEED=2
 log() { echo "$(date '+%F %T') $*"; }
 off=0
 while :; do
