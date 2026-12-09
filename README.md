@@ -86,7 +86,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | SSH | :22 | system service | Remote shell, keys only ([`10-keys-only.conf`](system/etc/ssh/sshd_config.d/10-keys-only.conf)) |
 | Claude Code | n/a | user service `claude-rc` | Remote-control admin session (claude.ai / mobile app) |
 
-Home Assistant's built-in go2rtc also uses 127.0.0.1:18554 (RTSP) and :18555 (WebRTC).
+Home Assistant's built-in go2rtc also uses 127.0.0.1:18554 (RTSP) and :18555 (WebRTC). Other listeners you will see in `ss -tlnp`: random high TCP ports from HA and matter-server (ephemeral, firewalled), and localhost-only exim (:25, local mail), adb (:5037, phone control) and the TV kiosk Chrome's DevTools (:9222).
 
 All the ports above listen on every interface. Since 2026-11-25 `ufw` filters what the LAN can reach (current rules: [`system/ufw-status.txt`](system/ufw-status.txt)):
 
@@ -219,7 +219,7 @@ Done items are recorded in [`docs/server-notes.md`](docs/server-notes.md) and th
 - [ ] Glances web UI has no password (accepted: LAN/VPN only; it shows processes and command lines).
 - [ ] Syncthing GUI has no password (accepted: LAN/VPN only).
 - [ ] Plain HTTP only: HA and Immich logins cross the LAN/VPN unencrypted. Low priority while everything is LAN/VPN only; a reverse proxy with a local CA would fix it.
-- [ ] Several images run on `:latest` (Homepage, qBittorrent, Syncthing, openWakeWord, docker-socket-proxy), so a bad upstream release can't be rolled back by tag. Pin versions, or have `update-all.sh` record the previous image digest.
+- [ ] Several images run on `:latest` (Homepage, qBittorrent, Syncthing, openWakeWord, docker-socket-proxy), so a bad upstream release can't be rolled back by tag. Since 2026-12-09 `update-all.sh --apply` writes every container's image digest to `~/update-logs/rollback-*.txt` before pulling, so you can roll back with `image: repo@sha256:…`. Pinning tags would still be cleaner.
 - [ ] After a battery power-off the server stays off until someone presses the power button. Check the BIOS for a power-on-with-AC option.
 
 ## Repo layout

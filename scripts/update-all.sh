@@ -25,7 +25,7 @@ STACKS="home-assistant-stack immich homepage syncthing qbittorrent"
 EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage dockerproxy syncthing qbittorrent"
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
 # Plain `docker run` containers (not in compose): name|image|run args. Recreated when the image changes.
-SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.5 --trigger-level 2")
+SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.3 --trigger-level 1")
 # Python venvs in ~/.local/share: venv|packages to upgrade (only these, plus deps they need)|user service to restart
 PYAPPS=("whisper-gpu-venv|wyoming-faster-whisper|whisper-gpu"
         "nordicgreen-venv|requests websocket-client|"
@@ -47,6 +47,14 @@ ha_version() { curl -s -m 5 -H "Authorization: Bearer $T" http://localhost:8123/
 gh_latest()  { gh api "repos/$1/releases/latest" --jq .tag_name 2>/dev/null || echo "?"; }
 pypi_latest() { curl -s -m 10 "https://pypi.org/pypi/$1/json" \
              | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])' 2>/dev/null || echo "?"; }
+# Latest release within one major version (e.g. glances 4.x: Glances 5 changed the REST API to /api/5,
+# which the Homepage glances widget (version: 4) can't read). Bump GLANCES_MAJOR once Homepage supports v5.
+GLANCES_MAJOR=4
+pypi_latest_major() { curl -s -m 10 "https://pypi.org/pypi/$1/json" | python3 -c '
+import sys,json,re
+m=sys.argv[1]; r=json.load(sys.stdin)["releases"]
+v=[k for k,f in r.items() if k.split(".")[0]==m and re.fullmatch(r"[0-9.]+",k) and f and not all(x.get("yanked") for x in f)]
+print(sorted(v,key=lambda x:[int(p) for p in x.split(".")])[-1] if v else "?")' "$2" 2>/dev/null || echo "?"; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }  # is $2 newer than $1
 pyver() { "$1/bin/python" -c "import importlib.metadata as m;print(m.version('$2'))" 2>/dev/null || echo "?"; }
 venv_plan() {  # what upgrading would change in a venv ("" = nothing)
@@ -94,7 +102,7 @@ report_pending() {
   done
   si=$(pyver "$SAT_VENV" wyoming-satellite); sl=$(gh_latest $SAT_REPO)
   newer "$si" "${sl#v}" && say "  satellite-venv (wyoming-satellite): UPDATE $si -> $sl" || say "  satellite-venv (wyoming-satellite): current ($si, latest $sl)"
-  gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest glances)
+  gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest_major glances $GLANCES_MAJOR)
   newer "$gi" "$gl" && say "  glances (pip --user): UPDATE $gi -> $gl" || say "  glances (pip --user): current ($gi)"
   "$UV" tool list 2>/dev/null | grep -v '^-' | while read -r t tv; do
     tl=$(pypi_latest "$t"); newer "${tv#v}" "$tl" && say "  uv tool $t: UPDATE ${tv#v} -> $tl" || say "  uv tool $t: current (${tv#v})"
@@ -182,6 +190,15 @@ fi
 for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 5; done
 risk_check --post; tail -3 "$LOG" | grep -q 'NVIDIA module missing' && PROBLEMS+=("NVIDIA module missing for the new kernel: don't reboot")
 
+# 3-pre. Record every running container's image digest so a bad release can be rolled back
+# (edit the compose image to repo@sha256:... and `docker compose up -d`; pullable even after prune).
+ROLLBACK="$LOGDIR/rollback-$(date +%F-%H%M).txt"
+for c in $(docker ps --format '{{.Names}}'); do
+  printf '%s\t%s\t%s\n' "$c" "$(docker inspect -f '{{.Config.Image}}' "$c")" \
+    "$(docker image inspect -f '{{join .RepoDigests " "}}' "$(docker inspect -f '{{.Image}}' "$c")")"
+done > "$ROLLBACK" 2>>"$LOG"
+say "image digests before update: $ROLLBACK"
+
 # 3. Containers: pull and recreate the ones whose image changed.
 for s in $STACKS; do
   say "== $s"
@@ -220,7 +237,7 @@ if newer "$si" "${sl#v}"; then
   "$UV" pip install -q --python "$SAT_VENV/bin/python" "wyoming-satellite @ git+https://github.com/$SAT_REPO.git@$sl" >>"$LOG" 2>&1 \
     && RESTART+=(wyoming-satellite) || PROBLEMS+=("wyoming-satellite: upgrade failed")
 fi
-gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest glances)
+gi=$(python3 -m pip show glances 2>/dev/null | awk '/^Version/{print $2}'); gl=$(pypi_latest_major glances $GLANCES_MAJOR)
 if newer "$gi" "$gl"; then
   say "== glances $gi -> $gl"
   python3 -m pip install -q --user --upgrade --break-system-packages "glances==$gl" >>"$LOG" 2>&1 \
