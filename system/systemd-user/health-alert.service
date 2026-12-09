@@ -1,0 +1,6 @@
+[Unit]
+Description=Health check: push a phone alert when a container/service/disk/backup has a problem (and when it clears)
+
+[Service]
+Type=oneshot
+ExecStart=/home/legion/scripts/health-alert.sh

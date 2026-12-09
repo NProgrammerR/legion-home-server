@@ -214,7 +214,7 @@ journalctl --user -u backup.service -n 20  # last backup
 Done items are recorded in [`docs/server-notes.md`](docs/server-notes.md) and the git history.
 
 - [ ] **No off-site backup.** Both copies are in the same laptop. Add a second restic repository (Backblaze B2, or the t470s).
-- [ ] **No uptime alerts.** Nothing notifies if HA, Immich or the whole machine goes down. Options: Uptime Kuma, or an HA/phone check from outside the server. (Backup failures, power loss and SMART warnings do alert.)
+- [ ] **No outside uptime check.** `health-alert.timer` pushes to the phone when a container, service, disk or backup has a problem, but nothing notices if the whole machine is down. Option: a check from outside the server (phone or router).
 - [ ] **Restore only tested once** (first snapshot, checksum compare). Weekly `restic check --read-data-subset=5%` checks integrity, but nobody test-restores HA or the Immich DB dump. Do a yearly restore drill.
 - [ ] Glances web UI has no password (accepted: LAN/VPN only; it shows processes and command lines).
 - [ ] Syncthing GUI has no password (accepted: LAN/VPN only).
