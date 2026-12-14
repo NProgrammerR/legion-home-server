@@ -33,8 +33,26 @@ rest_command:
     url: "http://127.0.0.1:8765/news"
     method: POST
     timeout: 10
+  tv_fireplace:
+    url: "http://127.0.0.1:8765/fireplace"
+    method: POST
+    timeout: 10
 
 intent_script:
+  TvFireplaceOff:
+    action:
+      - action: media_player.turn_off
+        target:
+          entity_id: media_player.living_room_tv
+    speech:
+      text: "Putting out the fireplace."
+  TvFireplace:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.jarvis_fireplace
+    speech:
+      text: "Lighting the fireplace."
   TurnOnNews:
     action:
       - action: script.turn_on
@@ -116,6 +134,32 @@ assist_pipeline:
 
 # "Hey Jarvis, turn the news on" -> latest Yle Uutiset (Areena) in Legion kiosk on TV HDMI3, volume 15. Added 2026-11-30.
 script news:
+  jarvis_fireplace:
+    alias: Jarvis - fireplace video on TV
+    mode: restart
+    sequence:
+      - action: media_player.turn_on
+        target:
+          entity_id: media_player.living_room_tv
+        continue_on_error: true
+      - action: rest_command.tv_fireplace
+        continue_on_error: true
+      - wait_template: "{{ is_state('media_player.living_room_tv', 'on') }}"
+        timeout: "00:00:40"
+        continue_on_timeout: true
+      - delay: "00:00:03"
+      - action: media_player.select_source
+        target:
+          entity_id: media_player.living_room_tv
+        data:
+          source: hdmi3
+        continue_on_error: true
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.living_room_tv
+        data:
+          volume_level: 0
+        continue_on_error: true
   jarvis_news:
     alias: Jarvis - latest Yle news on TV
     mode: restart
@@ -142,3 +186,8 @@ script news:
         data:
           volume_level: 0.15
         continue_on_error: true
+
+recorder:
+  exclude:
+    entities:
+      - automation.reminder_push  # runs every minute (reminders)

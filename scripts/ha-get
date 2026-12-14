@@ -4,4 +4,5 @@
 set -eu
 p=${1:?usage: ha-get <api path>}
 p=${p#/}; p=${p#api/}
-exec curl -sf -m 15 -H "Authorization: Bearer $(cat "$HOME/.ha_token")" "http://localhost:8123/api/$p"
+# Token goes in via stdin (-H @-), not argv: argv is visible in /proc, Glances and datadog.
+printf 'Authorization: Bearer %s\n' "$(cat "$HOME/.ha_token")" | curl -sf -m 15 -H @- "http://localhost:8123/api/$p"

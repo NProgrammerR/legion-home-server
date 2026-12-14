@@ -1,0 +1,6 @@
+[Unit]
+Description=Run a Claude job if there is spare quota
+
+[Service]
+Type=oneshot
+ExecStart=%h/claude-idle/idle-runner.sh

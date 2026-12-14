@@ -39,10 +39,10 @@ LOG="$LOGDIR/update-$(date +%F-%H%M).log"
 PROBLEMS=()
 
 say()    { echo "$*" | tee -a "$LOG"; }
-notify() { curl -sf -m 20 -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+notify() { curl -sf -m 20 -X POST -H @<(printf 'Authorization: Bearer %s\n' "$T") -H "Content-Type: application/json" \
              -d "{\"title\":\"$1\",\"message\":\"$(echo "$2" | tr '"\\\n' "'/ " | head -c 450)\"}" \
              http://localhost:8123/api/services/notify/mobile_app_phone >/dev/null; }
-ha_version() { curl -s -m 5 -H "Authorization: Bearer $T" http://localhost:8123/api/config \
+ha_version() { curl -s -m 5 -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/config \
              | python3 -c 'import sys,json;print(json.load(sys.stdin)["version"])' 2>/dev/null || echo "?"; }
 gh_latest()  { gh api "repos/$1/releases/latest" --jq .tag_name 2>/dev/null || echo "?"; }
 pypi_latest() { curl -s -m 10 "https://pypi.org/pypi/$1/json" \
@@ -55,7 +55,8 @@ import sys,json,re
 m=sys.argv[1]; r=json.load(sys.stdin)["releases"]
 v=[k for k,f in r.items() if k.split(".")[0]==m and re.fullmatch(r"[0-9.]+",k) and f and not all(x.get("yanked") for x in f)]
 print(sorted(v,key=lambda x:[int(p) for p in x.split(".")])[-1] if v else "?")' "$2" 2>/dev/null || echo "?"; }
-newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }  # is $2 newer than $1
+# ("?" = lookup failed: never counts as an update, else a failed GitHub/PyPI lookup would trigger an install of "?")
+newer() { case "$1$2" in *'?'*) return 1;; esac; [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }  # is $2 newer than $1
 pyver() { "$1/bin/python" -c "import importlib.metadata as m;print(m.version('$2'))" 2>/dev/null || echo "?"; }
 venv_plan() {  # what upgrading would change in a venv ("" = nothing)
   local v=/home/legion/.local/share/$1 up=() p; shift
@@ -110,11 +111,12 @@ report_pending() {
   ui=$("$UV" --version | awk '{print $2}'); ul=$(gh_latest astral-sh/uv)
   newer "$ui" "$ul" && say "  uv: UPDATE $ui -> $ul" || say "  uv: current ($ui)"
   say "Report only (update by hand):"
-  oi=$(ollama --version 2>/dev/null | awk '{print $NF}'); ol=$(gh_latest ollama/ollama)
+  # (ollama --version also prints "could not connect" warnings when the service is off: take the version line)
+  oi=$(ollama --version 2>/dev/null | awk '/version/{v=$NF} END{print v}'); ol=$(gh_latest ollama/ollama)
   newer "$oi" "${ol#v}" && say "  Ollama: $oi -> $ol available (needs root: curl -fsSL https://ollama.com/install.sh | sh)" || say "  Ollama: current ($oi)"
   say "  Claude Code: $(/home/legion/.local/bin/claude --version 2>/dev/null | awk '{print $1}') (updates itself)"
   say "  adb platform-tools: $(/home/legion/.local/platform-tools/adb version 2>/dev/null | awk '/^Version/{print $2}')"
-  hu=$(curl -s -m 10 -H "Authorization: Bearer $T" http://localhost:8123/api/states | python3 -c '
+  hu=$(curl -s -m 10 -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/states | python3 -c '
 import sys,json
 for s in json.load(sys.stdin):
     if s["entity_id"].startswith("update.") and s["state"]=="on":
@@ -127,7 +129,7 @@ $hu}${hu:-none}"
 health_check() {
   say "== Health check"
   for i in $(seq 1 60); do
-    code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Authorization: Bearer $T" http://localhost:8123/api/)
+    code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/)
     [ "$code" = 200 ] && break; sleep 10
   done
   sleep 60   # let healthchecks settle
@@ -137,7 +139,7 @@ health_check() {
     say "  $c: $st"
     case $st in running|running/healthy) ;; *) PROBLEMS+=("$c $st");; esac
   done
-  ms=$(curl -s -m 5 -H "Authorization: Bearer $T" http://localhost:8123/api/states/$MATTER_PROBE \
+  ms=$(curl -s -m 5 -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/states/$MATTER_PROBE \
        | python3 -c 'import sys,json;print(json.load(sys.stdin)["state"])' 2>/dev/null || echo "?")
   case $ms in on|off) say "Matter: $MATTER_PROBE is $ms (reachable through matter-server)";;
               *) say "Matter: $MATTER_PROBE is $ms"; PROBLEMS+=("matter: $MATTER_PROBE $ms");; esac
@@ -229,7 +231,7 @@ for a in "${PYAPPS[@]}"; do
   say "== $v"; echo "$plan" | tee -a "$LOG"
   up=(); for p in $pk; do up+=(--upgrade-package "$p"); done
   "$UV" pip install -q --python "/home/legion/.local/share/$v/bin/python" "${up[@]}" $pk >>"$LOG" 2>&1 \
-    && { [ -n "$svc" ] && RESTART+=("$svc"); } || PROBLEMS+=("$v: upgrade failed")
+    && { [ -z "$svc" ] || RESTART+=("$svc"); } || PROBLEMS+=("$v: upgrade failed")
 done
 si=$(pyver "$SAT_VENV" wyoming-satellite); sl=$(gh_latest $SAT_REPO)
 if newer "$si" "${sl#v}"; then
@@ -255,6 +257,8 @@ if newer "$ui" "$ul"; then
   rm -rf "$d"
 fi
 for svc in "${RESTART[@]}"; do
+  # don't start a service that was deliberately stopped (e.g. wyoming-satellite, off since 2026-12-11)
+  systemctl --user is-active -q "$svc" || { say "upgraded $svc but not restarting it (was not running)"; continue; }
   systemctl --user restart "$svc"; sleep 5
   systemctl --user is-active -q "$svc" && say "restarted $svc: active" || PROBLEMS+=("$svc not active after upgrade")
 done

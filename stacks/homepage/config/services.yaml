@@ -86,3 +86,9 @@
     - TV Kiosk:
         icon: mdi-television
         description: Chrome kiosk on TV HDMI3 (tvkiosk.service)
+    - Datadog:
+        icon: datadog.png
+        href: https://app.us5.datadoghq.com/dashboard/3ae-7g2-ujc
+        description: Monitoring (agent on legion)
+        server: local
+        container: datadog-agent

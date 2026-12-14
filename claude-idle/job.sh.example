@@ -1,0 +1,8 @@
+#!/bin/bash
+# Copy to job.sh and chmod +x. Runs from idle-runner.sh when quota is spare.
+# Example: run the oldest prompt in queue/, then move it to done/.
+cd "$HOME/claude-idle"
+f=$(ls -1tr queue/*.md 2>/dev/null | head -1) || true
+[ -n "$f" ] || { echo "queue empty"; exit 0; }
+mv "$f" "done/"; f="done/$(basename "$f")"
+"$HOME/.local/bin/claude" -p --model sonnet "$(cat "$f")" > "${f%.md}.out.md"

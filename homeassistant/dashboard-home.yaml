@@ -43,12 +43,6 @@ views:
             name: TV
             features:
               - type: media-player-volume-slider
-          - type: tile
-            entity: sensor.living_room_tv_power
-            name: TV power
-          - type: tile
-            entity: sensor.living_room_tv_energy
-            name: TV energy
       - type: grid
         cards:
           - type: heading
@@ -78,7 +72,7 @@ views:
             grid_options:
               columns: full
           - type: picture-entity
-            entity: image.q5_pro_map_0
+            entity: image.apartment_q5_pro_map1
             show_name: false
             show_state: false
             grid_options:
@@ -150,6 +144,34 @@ views:
             stat_types: [change]
             entities:
               - nordicgreen:cost_2
+            grid_options:
+              columns: full
+  - title: Reminders
+    path: reminders
+    icon: mdi:bell-ring
+    max_columns: 1
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: button
+            name: New / edit reminders
+            icon: mdi:calendar-plus
+            show_state: false
+            grid_options:
+              columns: full
+            tap_action:
+              action: navigate
+              navigation_path: /calendar
+          - type: markdown
+            title: Next reminder
+            content: >-
+              {% set a = states.calendar.reminders.attributes %}{% if a.message %}**{{ a.message }}**
+              {{ as_timestamp(a.start_time) | timestamp_custom("%a %d.%m %H:%M") }}{% if a.description %}<br>{{ a.description }}{% endif %}{% else %}No upcoming reminders.{% endif %}
+          - type: calendar
+            entities:
+              - calendar.reminders
+            initial_view: listWeek
             grid_options:
               columns: full
   - title: Map

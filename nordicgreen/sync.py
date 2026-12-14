@@ -20,11 +20,10 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import requests
-from websocket import create_connection
 
 BASE = "https://omavirta.nordicgreen.fi"
 H = 3600_000
-VAT = float(os.environ.get("NG_VAT", "0.255"))
+VAT = 0.255  # set from NG_VAT in main(), after load_env()
 
 
 def token_from(html):
@@ -75,6 +74,8 @@ def hourly(s, tok, contract):
         html = get_view(s, tok, contract, frm, to)
         m = re.search(r'id="chart-container"[^>]*data-serie-data="([^"]*)"', html) or \
             re.search(r'data-serie-data="([^"]*)"[^>]*', html)
+        if not m:
+            raise RuntimeError(f"no data-serie-data in GetView response for {frm}..{to} (portal changed?)")
         data = json.loads(m.group(1).replace("&quot;", '"'))
         for i, v in enumerate(data):
             t = frm + i * H
@@ -86,6 +87,7 @@ def hourly(s, tok, contract):
 
 class HA:
     def __init__(self):
+        from websocket import create_connection  # lazy: --dry-run/--help work without websocket-client
         self.ws = create_connection(os.environ.get("HA_WS", "ws://127.0.0.1:8123/api/websocket"), timeout=60)
         self.ws.recv()
         self.ws.send(json.dumps({"type": "auth", "access_token": os.environ["HA_TOKEN"]}))
@@ -142,15 +144,18 @@ def sahkotin(frm, to):
             for p in r.json()["prices"]}
 
 
-def spot_prices(ha, hours):
+MARKET_TZ = ZoneInfo("Europe/Berlin")  # Nord Pool market day is CET/CEST
+
+
+def spot_prices(ha, hours, write_cache=True):
     cache = {}
     if os.path.exists(CACHE):
         cache = {int(k): v for k, v in json.load(open(CACHE)).items()}
     missing = sorted(t for t in hours if t not in cache)
     if missing:
-        r = ha.call(type="config_entries/get", domain="nordpool")
+        r = ha.call(type="config_entries/get", domain="nordpool") if ha else {}
         entry = r["result"][0]["entry_id"] if r.get("success") and r["result"] else None
-        days = sorted({datetime.fromtimestamp(t / 1000 + 3600, timezone.utc).date().isoformat() for t in missing})
+        days = sorted({datetime.fromtimestamp(t / 1000, MARKET_TZ).date().isoformat() for t in missing})
         got = {}
         for d in reversed(days):  # newest first; market day d (CET) covers 23:00Z/22:00Z of d-1 .. d
             res = nordpool_day(ha, entry, d) if entry else None
@@ -164,7 +169,11 @@ def spot_prices(ha, hours):
         for t, v in got.items():
             if len(v) in (1, 4):  # complete hour
                 cache[t] = round(sum(v) / len(v), 4)
-        json.dump({str(k): v for k, v in sorted(cache.items())}, open(CACHE, "w"))
+        if write_cache:
+            os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+            with open(CACHE + ".tmp", "w") as f:
+                json.dump({str(k): v for k, v in sorted(cache.items())}, f)
+            os.replace(CACHE + ".tmp", CACHE)  # atomic: a crash can't leave a half-written cache
     return cache
 
 
@@ -195,9 +204,24 @@ def load_env(path=os.path.expanduser("~/.config/nordicgreen/env")):
                 os.environ.setdefault(k.strip(), v)
 
 
+def summary(stat_id, values):
+    """What import_sum would write, without HA."""
+    if not values:
+        return f"{stat_id}: nothing"
+    first, last = min(values), max(values)
+    fmt = lambda t: datetime.fromtimestamp(t / 1000, timezone.utc).isoformat()
+    return f"{stat_id}: {len(values)} hours {fmt(first)} .. {fmt(last)}, sum {sum(values.values()):.2f}"
+
+
 def main():
     load_env()
-    global MARGIN_C, MONTHLY_FEE
+    dry = "--dry-run" in sys.argv[1:]
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        print("usage: sync.py [--dry-run]\n  --dry-run  fetch from the portal (read-only), use cached/sahkotin prices,"
+              " print what would be imported; no HA connection, no cache write")
+        return
+    global MARGIN_C, MONTHLY_FEE, VAT
+    VAT = float(os.environ.get("NG_VAT", "0.255"))
     MONTHLY_FEE = float(os.environ.get("NG_MONTHLY_FEE", "2.99"))  # EUR/month incl. VAT (5.98 - 2.99 discount)
     MARGIN_C = float(os.environ.get("NG_MARGIN_C", "0.34"))  # c/kWh incl. VAT (0.68 - 0.34 discount)
     # Grid (Turku Energia Sahkoverkot, Yleissiirto 3x25) + electricity tax class 1, incl. VAT
@@ -207,9 +231,15 @@ def main():
     s = requests.Session()
     s.headers["User-Agent"] = "Mozilla/5.0 (X11; Linux x86_64) nordicgreen-ha-sync"
     tok = login(s)
-    ha = HA()
+    ha = None if dry else HA()
     for c in contracts:
         vals = hourly(s, tok, c)
+        if dry:
+            print("[dry-run]", summary(f"nordicgreen:consumption_{c}", vals))
+            prices = spot_prices(None, vals.keys(), write_cache=False)
+            cost = {t: hour_cost(v, prices[t]) + fee_per_hour(t) for t, v in vals.items() if t in prices}
+            print("[dry-run]", summary(f"nordicgreen:cost_{c}", cost), f"(missing prices {len(vals) - len(cost)})")
+            continue
         n, total, last = ha.import_sum(f"nordicgreen:consumption_{c}", f"Electricity (Nordic Green {c})",
                                        "kWh", "energy", vals)
         print(f"contract {c}: {n} hours, {total:.1f} kWh total, last hour {last}")
@@ -219,7 +249,8 @@ def main():
             n, total, last = ha.import_sum(f"nordicgreen:cost_{c}", f"Electricity cost (Nordic Green {c})",
                                            "EUR", None, cost)
             print(f"contract {c}: cost {n} hours, {total:.2f} EUR total, missing prices {len(vals) - n}")
-    ha.ws.close()
+    if ha:
+        ha.ws.close()
 
 
 if __name__ == "__main__":

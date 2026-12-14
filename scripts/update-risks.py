@@ -323,7 +323,10 @@ rc, o = run(["python3", "-m", "pip", "show", "glances"])
 gl_now = (re.search(r"^Version: (\S+)", o, re.M) or [None, "?"])[1]
 gl_new = (json.loads(http("https://pypi.org/pypi/glances/json") or '{"info":{"version":"?"}}'))["info"]["version"]
 if "?" not in (gl_now, gl_new) and ver(gl_new) > ver(gl_now):
-    say("WARN" if major_jump(gl_now, gl_new) else "OK", f"glances {gl_now} -> {gl_new}")
+    if major_jump(gl_now, gl_new):  # update-all.sh only installs within GLANCES_MAJOR, so this is never applied
+        say("INFO", f"glances {gl_now} -> {gl_new}: new major, not applied (update-all.sh GLANCES_MAJOR; Homepage glances widget needs API v4)")
+    else:
+        say("OK", f"glances {gl_now} -> {gl_new}")
 
 rc, o = run(["ollama", "--version"])
 ol_now = o.split()[-1] if rc == 0 else "?"

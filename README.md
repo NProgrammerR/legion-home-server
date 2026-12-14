@@ -85,6 +85,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | raspotify | :4070 (zeroconf) | system service | Spotify Connect speaker. Port pinned with `LIBRESPOT_ZEROCONF_PORT=4070` in `/etc/raspotify/conf` |
 | SSH | :22 | system service | Remote shell, keys only ([`10-keys-only.conf`](system/etc/ssh/sshd_config.d/10-keys-only.conf)) |
 | Claude Code | n/a | user service `claude-rc` | Remote-control admin session (claude.ai / mobile app) |
+| Claude idle runner | n/a | user timer `claude-idle.timer` (every 10 min) | Runs `~/claude-idle/job.sh` when Claude quota is spare ([`claude-idle/`](claude-idle/)) |
 
 Home Assistant's built-in go2rtc also uses 127.0.0.1:18554 (RTSP) and :18555 (WebRTC). Other listeners you will see in `ss -tlnp`: random high TCP ports from HA and matter-server (ephemeral, firewalled), and localhost-only exim (:25, local mail), adb (:5037, phone control) and the TV kiosk Chrome's DevTools (:9222).
 

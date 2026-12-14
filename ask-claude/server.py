@@ -12,8 +12,9 @@ SYSTEM = ("You are a voice assistant. The question was transcribed from speech, 
 
 class H(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path == "/news":
-            subprocess.Popen([os.path.expanduser("~/.local/bin/news-latest")], stdout=open(os.path.expanduser("~/ask-claude/news.log"), "a"), stderr=subprocess.STDOUT, start_new_session=True)
+        if self.path in ("/news", "/fireplace"):
+            cmd = "news-latest" if self.path == "/news" else "tv-fireplace"
+            subprocess.Popen([os.path.expanduser("~/.local/bin/" + cmd)], stdout=open(os.path.expanduser("~/ask-claude/news.log"), "a"), stderr=subprocess.STDOUT, start_new_session=True)
             body = b"{\"ok\": true}"
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return

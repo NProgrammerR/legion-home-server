@@ -121,7 +121,8 @@
         target:
           entity_id: light.kori_lamppu
         data:
-          brightness_pct: '{{ [ (repeat.index * 100 / 30) | round | int, 1 ] | max }}'
+          brightness_pct: '{{ [ (repeat.index * 100 / 30) | round | int, 1 ] | max
+            }}'
           transition: 55
       - delay: 00:01:00
       until:
@@ -132,4 +133,54 @@
         - condition: state
           entity_id: light.kori_lamppu
           state: 'off'
+  mode: single
+- id: reminder_push
+  alias: Reminder push
+  description: 'Every minute (and at HA start): push calendar.reminders events due
+    since input_datetime.reminder_last_sent (timed: start; all-day: 09:00). Overdue
+    >5 min = ''Missed''. Polls because the calendar trigger only refreshes every 15
+    min.'
+  triggers:
+  - trigger: time_pattern
+    seconds: '0'
+  - trigger: homeassistant
+    event: start
+  actions:
+  - variables:
+      last: '{{ state_attr(''input_datetime.reminder_last_sent'',''timestamp'') |
+        float(0) }}'
+      now_ts: '{{ now().timestamp() }}'
+  - action: calendar.get_events
+    target:
+      entity_id: calendar.reminders
+    data:
+      start_date_time: '{{ (as_datetime([last, now_ts - 30*86400] | max) - timedelta(days=1)).isoformat()
+        }}'
+      end_date_time: '{{ (as_datetime(now_ts) + timedelta(minutes=1)).isoformat()
+        }}'
+    response_variable: ev
+  - variables:
+      due: '{% set ns = namespace(l=[]) %}{% for e in ev[''calendar.reminders''].events
+        %}{% set t = as_timestamp(as_local(as_datetime(e.start ~ '' 09:00:00'')))
+        if ''T'' not in e.start else as_timestamp(e.start) %}{% if last < t <= now_ts
+        %}{% set ns.l = ns.l + [dict(e, t=t)] %}{% endif %}{% endfor %}{{ ns.l | sort(attribute=''t'')
+        }}'
+  - condition: template
+    value_template: '{{ due | count > 0 }}'
+  - repeat:
+      for_each: '{{ due }}'
+      sequence:
+      - action: notify.mobile_app_phone
+        data:
+          title: '{{ (''Missed ('' ~ (repeat.item.t | timestamp_custom(''%a %d.%m
+            %H:%M'')) ~ ''): '') if now_ts - repeat.item.t > 300 else '''' }}{{ repeat.item.summary
+            if repeat.item.description else ''Reminder'' }}'
+          message: '{{ repeat.item.description or repeat.item.summary }}'
+          data:
+            clickAction: /calendar
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.reminder_last_sent
+    data:
+      timestamp: '{{ now_ts }}'
   mode: single

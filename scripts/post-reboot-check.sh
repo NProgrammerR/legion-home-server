@@ -4,12 +4,11 @@
 # Re-arm before a planned reboot: systemctl --user enable post-reboot-check.service
 OUT=/home/legion/post-reboot-report.txt
 EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage dockerproxy syncthing qbittorrent"
-dk() { sg docker -c "$*"; }
 
 # Wait up to 10 min for HA's API (it comes up last) so the notification can be sent.
 T=$(cat /home/legion/.ha_token)
 for i in $(seq 1 60); do
-  code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Authorization: Bearer $T" http://localhost:8123/api/)
+  code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/)
   [ "$code" = 200 ] && break
   sleep 10
 done
@@ -27,19 +26,22 @@ PROBLEMS=()
   [ "$code" = 200 ] && echo "HA API: OK" || { echo "HA API: FAILED ($code)"; PROBLEMS+=("HA API $code"); }
 
   echo; echo "Containers:"
-  dk "docker ps -a --format '{{.Names}}|{{.Status}}'" | sort | sed 's/|/  /'
+  docker ps -a --format '{{.Names}}|{{.Status}}' | sort | sed 's/|/  /'
   for c in $EXPECTED; do
-    st=$(dk "docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $c" 2>/dev/null)
+    st=$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c" 2>/dev/null)
     case "$st" in running|"running healthy"|"running ") ;; *) PROBLEMS+=("$c: ${st:-missing}");; esac
   done
-  echo "Docker: $(dk "docker version --format '{{.Server.Version}}'")"
+  echo "Docker: $(docker version --format '{{.Server.Version}}')"
 
   echo; echo "Services:"
   for s in ssh raspotify smartd NetworkManager docker; do
     a=$(systemctl is-active $s); echo "  $s: $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
   done
-  for s in glances-web backup.timer whisper-gpu wyoming-satellite ask-claude; do
-    a=$(systemctl --user is-active $s); echo "  $s (user): $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
+  # Units deliberately disabled (e.g. wyoming-satellite) are listed but not counted as problems.
+  for s in glances-web backup.timer health-alert.timer power-watch tv-watch whisper-gpu wyoming-satellite ask-claude; do
+    a=$(systemctl --user is-active $s); e=$(systemctl --user is-enabled $s 2>/dev/null)
+    if [ "$e" = disabled ] && [ "$a" != active ]; then echo "  $s (user): $a, disabled (skipped)"; continue; fi
+    echo "  $s (user): $a"; [ "$a" = active ] || PROBLEMS+=("$s $a")
   done
 
   echo; echo "Failed system units:"
@@ -62,12 +64,12 @@ PROBLEMS=()
 
 if [ ${#PROBLEMS[@]} -eq 0 ]; then
   TITLE="legion is back online: all OK"
-  MSG="Kernel $(uname -r), 9/9 containers up, battery conservation on. Ask Claude to read ~/post-reboot-report.txt for details."
+  MSG="Kernel $(uname -r), $(wc -w <<<"$EXPECTED")/$(wc -w <<<"$EXPECTED") expected containers up, battery conservation on. Ask Claude to read ~/post-reboot-report.txt for details."
 else
   TITLE="legion is back online: ${#PROBLEMS[@]} problem(s)"
   MSG="$(printf '%s; ' "${PROBLEMS[@]}" | tr '"\\' "'/" | head -c 400) Ask Claude to read ~/post-reboot-report.txt"
 fi
-curl -sf -m 20 -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+curl -sf -m 20 -X POST -H @<(printf 'Authorization: Bearer %s\n' "$T") -H "Content-Type: application/json" \
   -d "{\"title\":\"$TITLE\",\"message\":\"$MSG\"}" \
   http://localhost:8123/api/services/notify/mobile_app_phone >/dev/null
 

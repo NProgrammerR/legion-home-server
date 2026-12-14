@@ -26,6 +26,19 @@ restic() {
 # Remove stale locks only (left by a killed run); active locks are kept.
 restic unlock
 
+# Small user-data folders added 2026-12-12 (fu-05). Only paths that still exist are
+# passed: restic exits non-zero (incomplete snapshot) on a missing path, which would
+# fail the whole nightly run. Secrets (.ssh, tokens, ~/datadog with its API key) are
+# deliberately not listed here; that is the owner's call.
+OPTIONAL=""
+for p in car y8-complaint print3d roomeq roborock-map claude-idle Videos update-logs \
+         .gitconfig .bashrc .profile; do
+  if [ -e "/home/legion/$p" ]; then
+    OPTIONAL="$OPTIONAL /home/legion/$p"
+  fi
+done
+
+# shellcheck disable=SC2086  # $OPTIONAL is a space-separated path list (no spaces in paths)
 restic backup --host legion --tag nightly --one-file-system \
   /home/legion/immich \
   /home/legion/homeassistant \
@@ -50,7 +63,9 @@ restic backup --host legion --tag nightly --one-file-system \
   /home/legion/.claude/settings.json \
   /home/legion/.claude/skills \
   /home/legion/.claude/projects/-home-legion-claude-rc/memory \
+  $OPTIONAL \
   --exclude /home/legion/.tvkiosk/chrome \
+  --exclude /home/legion/roomeq/.venv \
   --exclude /home/legion/.local/bin/uv \
   --exclude /home/legion/.config/google-chrome \
   --exclude "'*/__pycache__'" \
@@ -59,6 +74,9 @@ restic backup --host legion --tag nightly --one-file-system \
   --exclude /home/legion/immich/library/encoded-video \
   --exclude /home/legion/backup/restic-password \
   --exclude /home/legion/homeassistant/deps \
+  --exclude /home/legion/homeassistant/tts \
+  --exclude /home/legion/homeassistant/.cache \
+  --exclude /home/legion/.local/bin/uv.old \
   --exclude "'/home/legion/homeassistant/*.log*'"
 
 restic forget --host legion --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune

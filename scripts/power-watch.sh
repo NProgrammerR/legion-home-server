@@ -14,7 +14,7 @@ T=$(cat /home/legion/.ha_token)
 notify() {
   echo "notify: $1 - $2"
   [ "$DRY_RUN" = 1 ] && return
-  curl -sf -m 10 -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  curl -sf -m 10 -X POST -H @<(printf 'Authorization: Bearer %s\n' "$T") -H "Content-Type: application/json" \
     -d "{\"title\":\"$1\",\"message\":\"$2\"}" \
     http://localhost:8123/api/services/notify/mobile_app_phone >/dev/null || echo "notify failed (network down?)"
 }
