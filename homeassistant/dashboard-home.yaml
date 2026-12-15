@@ -1,184 +1,281 @@
 title: Home
 views:
-  - title: Home
-    path: home
-    icon: mdi:home
-    type: sections
-    max_columns: 3
-    sections:
-      - type: grid
-        cards:
-          - type: heading
-            heading: Overview
-            icon: mdi:home
-          - type: tile
-            entity: sensor.sauna_heat_up_cost
-            name: Sauna heat-up
-            icon: mdi:fire
-            color: deep-orange
-          - type: tile
-            entity: person.owner
-          - type: tile
-            entity: sensor.phone_battery_level
-            name: Phone battery
-          - type: weather-forecast
-            entity: weather.forecast_home
-            show_current: true
-            show_forecast: true
-            forecast_type: daily
-            grid_options:
-              columns: full
-      - type: grid
-        cards:
-          - type: heading
-            heading: Living room
-            icon: mdi:sofa
-          - type: tile
-            entity: light.kori_lamppu
-            name: Kori lamppu
-            features:
-              - type: light-brightness
-          - type: tile
-            entity: media_player.living_room_tv
-            name: TV
-            features:
-              - type: media-player-volume-slider
-      - type: grid
-        cards:
-          - type: heading
-            heading: Vacuum (Q5 Pro)
-            icon: mdi:robot-vacuum
-          - type: tile
-            entity: vacuum.q5_pro
-            grid_options:
-              columns: full
-            features:
-              - type: vacuum-commands
-                commands: [start_pause, stop, return_home, locate]
-          - type: tile
-            entity: sensor.q5_pro_battery
-          - type: tile
-            entity: switch.q5_pro_do_not_disturb
-          - type: tile
-            entity: sensor.q5_pro_filter_time_left
-          - type: tile
-            entity: sensor.q5_pro_main_brush_time_left
-          - type: tile
-            entity: sensor.q5_pro_side_brush_time_left
-          - type: tile
-            entity: sensor.q5_pro_sensor_time_left
-          - type: tile
-            entity: sensor.q5_pro_last_clean_end
-            grid_options:
-              columns: full
-          - type: picture-entity
-            entity: image.apartment_q5_pro_map1
-            show_name: false
-            show_state: false
-            grid_options:
-              columns: full
-      - type: grid
-        cards:
-          - type: heading
-            heading: Lists
-            icon: mdi:format-list-checks
-          - type: todo-list
-            entity: todo.shopping_list
-          - type: todo-list
-            entity: todo.todo
-      - type: grid
-        cards:
-          - type: heading
-            heading: Phone (phone)
-            icon: mdi:cellphone
-          - type: tile
-            entity: sensor.phone_battery_state
-          - type: tile
-            entity: sensor.phone_next_alarm
-          - type: tile
-            entity: sensor.phone_detected_activity
-          - type: tile
-            entity: sensor.phone_geocoded_location
-      - type: grid
-        cards:
-          - type: heading
-            heading: System
-            icon: mdi:server
-          - type: tile
-            entity: sensor.backup_last_successful_automatic_backup
-          - type: tile
-            entity: sensor.backup_next_scheduled_automatic_backup
-          - type: tile
-            entity: sensor.backup_backup_manager_state
-          - type: tile
-            entity: sensor.sun_next_rising
-          - type: tile
-            entity: sensor.sun_next_setting
-  - title: Energy
-    path: energy
-    icon: mdi:lightning-bolt
-    type: sections
-    max_columns: 2
-    sections:
-      - type: grid
-        cards:
-          - type: energy-date-selection
-            grid_options:
-              columns: full
-          - type: energy-usage-graph
-            grid_options:
-              columns: full
-          - type: energy-sources-table
-            grid_options:
-              columns: full
-      - type: grid
-        cards:
-          - type: energy-distribution
-            grid_options:
-              columns: full
-          - type: statistics-graph
-            title: Monthly cost
-            chart_type: bar
-            period: month
-            days_to_show: 365
-            stat_types: [change]
-            entities:
-              - nordicgreen:cost_2
-            grid_options:
-              columns: full
-  - title: Reminders
-    path: reminders
-    icon: mdi:bell-ring
-    max_columns: 1
-    type: sections
-    sections:
-      - type: grid
-        cards:
-          - type: button
-            name: New / edit reminders
-            icon: mdi:calendar-plus
-            show_state: false
-            grid_options:
-              columns: full
-            tap_action:
-              action: navigate
-              navigation_path: /calendar
-          - type: markdown
-            title: Next reminder
-            content: >-
-              {% set a = states.calendar.reminders.attributes %}{% if a.message %}**{{ a.message }}**
-              {{ as_timestamp(a.start_time) | timestamp_custom("%a %d.%m %H:%M") }}{% if a.description %}<br>{{ a.description }}{% endif %}{% else %}No upcoming reminders.{% endif %}
-          - type: calendar
-            entities:
-              - calendar.reminders
-            initial_view: listWeek
-            grid_options:
-              columns: full
-  - title: Map
-    path: map
-    icon: mdi:map
-    type: panel
+- title: Home
+  path: home
+  icon: mdi:home
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
     cards:
-      - type: map
-        auto_fit: true
-        show_all: true
+    - type: heading
+      heading: Overview
+      icon: mdi:home
+    - type: tile
+      entity: sensor.sauna_heat_up_cost
+      name: Sauna heat-up
+      icon: mdi:fire
+      color: deep-orange
+    - type: tile
+      entity: person.owner
+    - type: tile
+      entity: sensor.phone_battery_level
+      name: Phone battery
+    - type: tile
+      entity: light.kori_lamppu
+      name: Kori lamppu
+      features:
+      - type: light-brightness
+    - type: tile
+      entity: media_player.living_room_tv
+      name: TV
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
+  - type: grid
+    cards:
+    - type: heading
+      heading: Devices
+      icon: mdi:devices
+    - type: tile
+      entity: vacuum.q5_pro
+      name: Vacuum (tap for details)
+      grid_options:
+        columns: full
+      tap_action:
+        action: perform-action
+        perform_action: input_boolean.toggle
+        target:
+          entity_id: input_boolean.vacuum_details
+      icon_tap_action:
+        action: perform-action
+        perform_action: input_boolean.toggle
+        target:
+          entity_id: input_boolean.vacuum_details
+    - type: tile
+      entity: vacuum.q5_pro
+      name: Controls
+      hide_state: true
+      grid_options:
+        columns: full
+      features:
+      - type: vacuum-commands
+        commands:
+        - start_pause
+        - stop
+        - return_home
+        - locate
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_battery
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: switch.q5_pro_do_not_disturb
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_filter_time_left
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_main_brush_time_left
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_side_brush_time_left
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_sensor_time_left
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: sensor.q5_pro_last_clean_end
+      grid_options:
+        columns: full
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: picture-entity
+      entity: image.apartment_q5_pro_map1
+      show_name: false
+      show_state: false
+      grid_options:
+        columns: full
+      visibility:
+      - condition: state
+        entity: input_boolean.vacuum_details
+        state: 'on'
+    - type: tile
+      entity: input_boolean.phone_details
+      name: Phone (tap for details)
+      hide_state: true
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
+      grid_options:
+        columns: full
+    - type: tile
+      entity: sensor.phone_battery_state
+      visibility:
+      - condition: state
+        entity: input_boolean.phone_details
+        state: 'on'
+    - type: tile
+      entity: sensor.phone_next_alarm
+      visibility:
+      - condition: state
+        entity: input_boolean.phone_details
+        state: 'on'
+    - type: tile
+      entity: sensor.phone_detected_activity
+      visibility:
+      - condition: state
+        entity: input_boolean.phone_details
+        state: 'on'
+    - type: tile
+      entity: sensor.phone_geocoded_location
+      visibility:
+      - condition: state
+        entity: input_boolean.phone_details
+        state: 'on'
+    - type: tile
+      entity: input_boolean.system_details
+      name: System (tap for details)
+      hide_state: true
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
+      grid_options:
+        columns: full
+    - type: tile
+      entity: sensor.backup_last_successful_automatic_backup
+      visibility:
+      - condition: state
+        entity: input_boolean.system_details
+        state: 'on'
+    - type: tile
+      entity: sensor.backup_next_scheduled_automatic_backup
+      visibility:
+      - condition: state
+        entity: input_boolean.system_details
+        state: 'on'
+    - type: tile
+      entity: sensor.backup_backup_manager_state
+      visibility:
+      - condition: state
+        entity: input_boolean.system_details
+        state: 'on'
+    - type: tile
+      entity: sensor.sun_next_rising
+      visibility:
+      - condition: state
+        entity: input_boolean.system_details
+        state: 'on'
+    - type: tile
+      entity: sensor.sun_next_setting
+      visibility:
+      - condition: state
+        entity: input_boolean.system_details
+        state: 'on'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Lists
+      icon: mdi:format-list-checks
+    - type: todo-list
+      entity: todo.shopping_list
+- title: Energy
+  path: energy
+  icon: mdi:lightning-bolt
+  type: sections
+  max_columns: 2
+  sections:
+  - type: grid
+    cards:
+    - type: energy-date-selection
+      grid_options:
+        columns: full
+    - type: energy-usage-graph
+      grid_options:
+        columns: full
+    - type: energy-sources-table
+      grid_options:
+        columns: full
+  - type: grid
+    cards:
+    - type: energy-distribution
+      grid_options:
+        columns: full
+    - type: statistics-graph
+      title: Monthly cost
+      chart_type: bar
+      period: month
+      days_to_show: 365
+      stat_types:
+      - change
+      entities:
+      - nordicgreen:cost_2
+      grid_options:
+        columns: full
+- title: Reminders
+  path: reminders
+  icon: mdi:bell-ring
+  max_columns: 1
+  type: sections
+  sections:
+  - type: grid
+    cards:
+    - type: button
+      name: New / edit reminders
+      icon: mdi:calendar-plus
+      show_state: false
+      grid_options:
+        columns: full
+      tap_action:
+        action: navigate
+        navigation_path: /calendar
+    - type: todo-list
+      title: Tasks
+      entity: todo.todo
+      display_order: duedate_asc
+      grid_options:
+        columns: full
+    - type: markdown
+      title: Next reminder
+      content: '{% set a = states.calendar.reminders.attributes %}{% if a.message %}**{{ a.message }}** {{ as_timestamp(a.start_time) | timestamp_custom("%a %d.%m %H:%M") }}{% if a.description %}<br>{{
+        a.description }}{% endif %}{% else %}No upcoming reminders.{% endif %}'
+    - type: calendar
+      entities:
+      - calendar.reminders
+      initial_view: listWeek
+      grid_options:
+        columns: full
+- title: Map
+  path: map
+  icon: mdi:map
+  type: panel
+  cards:
+  - type: map
+    auto_fit: true
+    show_all: true

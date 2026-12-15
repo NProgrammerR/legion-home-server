@@ -178,9 +178,168 @@
           message: '{{ repeat.item.description or repeat.item.summary }}'
           data:
             clickAction: /calendar
+            channel: Reminders
+            importance: high
+            priority: high
+            ttl: 0
+            vibrationPattern: "0, 500, 250, 500, 250, 500"
   - action: input_datetime.set_datetime
     target:
       entity_id: input_datetime.reminder_last_sent
     data:
       timestamp: '{{ now_ts }}'
   mode: single
+- id: task_nag
+  alias: Task nag
+  description: 'Every minute: open todo.todo items with a due date. Push at due time
+    (date-only: 09:00 "Due today"), then while overdue (datetime: from due; date-only:
+    from next day) at 09,11,..,21:00, hourly 09-21 once >48 h overdue. 08:00 summary
+    of overdue + due today. Buttons handled by task_action. Same tag per task so pushes
+    replace each other.'
+  triggers:
+  - trigger: time_pattern
+    seconds: '0'
+  actions:
+  - variables:
+      now_ts: '{{ (now().timestamp() // 60 * 60) | int }}'
+      hr: '{{ now().hour }}'
+      mi: '{{ now().minute }}'
+      today_end: '{{ as_timestamp(today_at(''00:00'') + timedelta(days=1)) | int }}'
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: td
+  - variables:
+      tasks: >-
+        {% set ns = namespace(l=[]) %}{% for i in td['todo.todo']['items'] if i.due is defined and i.due %}{% if 'T' in i.due %}{% set a = as_timestamp(i.due) | int %}{% set b = a %}{% set lbl = as_local(as_datetime(i.due)).strftime('%a %d.%m %H:%M') %}{% else %}{% set d = as_local(as_datetime(i.due ~ ' 00:00:00')) %}{% set a = as_timestamp(d + timedelta(hours=9)) | int %}{% set b = as_timestamp(d + timedelta(days=1)) | int %}{% set lbl = d.strftime('%a %d.%m') %}{% endif %}{% set ns.l = ns.l + [dict(i, t_due=a, t_over=b, lbl=lbl)] %}{% endfor %}{{ ns.l | sort(attribute='t_due') }}
+      push: >-
+        {% set ns = namespace(l=[]) %}{% for t in tasks %}{% set over = now_ts - t.t_over %}{% if t.t_due // 60 == now_ts // 60 %}{% set ns.l = ns.l + [dict(t, kind='due', over=0)] %}{% elif over >= 1800 and mi == 0 and 9 <= hr <= 21 and (over >= 172800 or hr % 2 == 1) %}{% set ns.l = ns.l + [dict(t, kind='over', over=over)] %}{% endif %}{% endfor %}{{ ns.l }}
+  - if:
+    - condition: template
+      value_template: '{{ hr == 8 and mi == 0 }}'
+    then:
+    - variables:
+        late: '{{ tasks | selectattr(''t_over'', ''le'', now_ts) | list }}'
+        soon: '{{ tasks | selectattr(''t_over'', ''gt'', now_ts) | selectattr(''t_due'',
+          ''lt'', today_end) | list }}'
+    - if:
+      - condition: template
+        value_template: '{{ (late + soon) | count > 0 }}'
+      then:
+      - action: notify.mobile_app_phone
+        data:
+          title: 'Tasks: {{ late | count }} overdue, {{ soon | count }} due today'
+          message: >-
+            {% for t in late %}⚠ {{ t.summary }} ({{ ((now_ts - t.t_over) // 86400) | int }}d)
+            {% endfor %}{% for t in soon %}• {{ t.summary }}{{ ' ' ~ (t.t_due | timestamp_custom('%H:%M')) if 'T' in t.due else '' }}
+            {% endfor %}
+          data:
+            tag: task_summary
+            clickAction: /todo?entity_id=todo.todo
+            channel: Reminders
+            importance: high
+            priority: high
+            ttl: 0
+  - repeat:
+      for_each: '{{ push }}'
+      sequence:
+      - action: notify.mobile_app_phone
+        data:
+          title: >-
+            {% set t = repeat.item %}{% if t.kind == 'due' %}{{ 'Task due' if 'T' in t.due else 'Due today' }}: {{ t.summary }}{% else %}{% set h = (t.over // 3600) | int %}OVERDUE {{ (h // 24) ~ 'd ' ~ (h % 24) ~ 'h' if h >= 24 else h ~ 'h' }}: {{ t.summary }}{% endif %}
+          message: >-
+            {{ repeat.item.description ~ ' · ' if repeat.item.description else '' }}due {{ repeat.item.lbl }}
+          data:
+            tag: task_{{ repeat.item.uid }}
+            clickAction: /todo?entity_id=todo.todo
+            channel: Reminders
+            importance: high
+            priority: high
+            ttl: 0
+            vibrationPattern: 0, 500, 250, 500, 250, 500
+            actions:
+            - action: TASKDONE_{{ repeat.item.uid }}
+              title: Done
+            - action: TASKSNOOZE_{{ repeat.item.uid }}
+              title: Snooze 1h
+            - action: TASKTMRW_{{ repeat.item.uid }}
+              title: Tomorrow
+  mode: single
+- id: task_action
+  alias: Task notification action
+  description: 'Buttons on task_nag pushes: TASKDONE_<uid> completes, TASKSNOOZE_
+    sets due now+1h, TASKTMRW_ moves due to tomorrow (same time). Clears the push.'
+  triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+  conditions:
+  - condition: template
+    value_template: '{{ (trigger.event.data.action | default('''')) is match(''TASK[A-Z]+_'')
+      }}'
+  actions:
+  - variables:
+      kind: '{{ trigger.event.data.action.split(''_'', 1)[0] }}'
+      uid: '{{ trigger.event.data.action.split(''_'', 1)[1] }}'
+  - action: notify.mobile_app_phone
+    data:
+      message: clear_notification
+      data:
+        tag: task_{{ uid }}
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: td
+  - variables:
+      item: '{{ td[''todo.todo''][''items''] | selectattr(''uid'', ''eq'', uid) |
+        list | first | default({}) }}'
+      timed: '{{ ''T'' in (item.due | default('''')) }}'
+  - condition: template
+    value_template: '{{ item.uid is defined }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ kind == ''TASKDONE'' }}'
+      sequence:
+      - action: todo.update_item
+        target:
+          entity_id: todo.todo
+        data:
+          item: '{{ uid }}'
+          status: completed
+    - conditions:
+      - condition: template
+        value_template: '{{ kind == ''TASKSNOOZE'' }}'
+      sequence:
+      - action: todo.update_item
+        target:
+          entity_id: todo.todo
+        data:
+          item: '{{ uid }}'
+          due_datetime: '{{ (now() + timedelta(hours=1)).strftime(''%Y-%m-%d %H:%M:00'')
+            }}'
+    - conditions:
+      - condition: template
+        value_template: '{{ kind == ''TASKTMRW'' and timed }}'
+      sequence:
+      - action: todo.update_item
+        target:
+          entity_id: todo.todo
+        data:
+          item: '{{ uid }}'
+          due_datetime: '{{ (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') ~ ''
+            '' ~ as_local(as_datetime(item.due)).strftime(''%H:%M:00'') }}'
+    - conditions:
+      - condition: template
+        value_template: '{{ kind == ''TASKTMRW'' }}'
+      sequence:
+      - action: todo.update_item
+        target:
+          entity_id: todo.todo
+        data:
+          item: '{{ uid }}'
+          due_date: '{{ (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') }}'
+  mode: queued

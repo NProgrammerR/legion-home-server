@@ -2,7 +2,7 @@
 # health-alert.sh: push a phone alert (via Home Assistant) when something on legion breaks, and when it recovers.
 # Run every 5 min by ~/.config/systemd/user/health-alert.timer.
 # Checks: containers with a restart policy not running/unhealthy, EXPECTED containers missing entirely, HA and Immich HTTP, failed systemd units
-# (system + user), disk use >= DISK_MAX %, last successful backup older than BACKUP_MAX_H hours,
+# (system + user), disk use >= DISK_MAX % and >= DISK_CRIT %, / losing >= DISK_GROWTH_GB_H GB free in ~1 h, last successful backup older than BACKUP_MAX_H hours,
 # /mnt/backup not mounted, USER_UNITS not active, HA integrations in setup_error/setup_retry,
 # CPU/NVMe/GPU temperature over limit, clock not NTP-synced. (SMART warnings: smartd -> smart-notify.sh.)
 # Notifies only on change (new problem / problem cleared). If HA itself is down the message can't be sent;
@@ -12,6 +12,8 @@
 # Dry run (print, no push, no state change): ~/scripts/health-alert.sh --dry-run
 set -u
 DISK_MAX=85
+DISK_CRIT=${DISK_CRIT:-95}                  # second, separate alert
+DISK_GROWTH_GB_H=${DISK_GROWTH_GB_H:-5}     # alert if / loses this much free space within ~1 h
 BACKUP_MAX_H=36
 USER_UNITS=${USER_UNITS:-"power-watch whisper-gpu backup.timer"}   # drop whisper-gpu here if voice is retired
 # Containers that must exist (same list as post-reboot-check.sh / update-all.sh); catches a removed container,
@@ -61,7 +63,19 @@ for u in $(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{pri
 while read -r pct mnt; do
   pct=${pct%\%}
   [ "$pct" -ge "$DISK_MAX" ] && problems+=("disk $mnt at >=${DISK_MAX}%")
+  [ "$pct" -ge "$DISK_CRIT" ] && problems+=("disk $mnt at >=${DISK_CRIT}% (critical)")
 done < <(df --output=pcent,target / /mnt/backup 2>/dev/null | tail -n +2)
+
+# Disk growth on / (catches runaway writers hours before DISK_MAX; 15.12.2026 a crash loop wrote ~7 GB/h).
+# History of "epoch avail_kB" per run, kept 3 h; compares with the newest sample at least ~1 h old.
+if [ $DRY = 0 ]; then
+  H=$STATE_DIR/disk-root-hist; nowt=$(date +%s); avail=$(df --output=avail / | tail -1 | tr -d ' ')
+  { [ -f "$H" ] && awk -v t="$nowt" '$1 >= t - 10800' "$H"; echo "$nowt $avail"; } > "$H.tmp" && mv "$H.tmp" "$H"
+fi
+if ref=$(awk -v t="$(date +%s)" '$1 <= t - 3300 {r=$2} END {if (r != "") print r; else exit 1}' "$STATE_DIR/disk-root-hist" 2>/dev/null); then
+  drop_gb=$(( (ref - $(df --output=avail / | tail -1 | tr -d ' ')) / 1048576 ))
+  [ "$drop_gb" -ge "$DISK_GROWTH_GB_H" ] && problems+=("disk / filling fast (>=${DISK_GROWTH_GB_H} GB in 1 h)")
+fi
 
 # Backup disk mounted? (fstab has nofail: if the NVMe is missing, restic would write into / instead)
 mountpoint -q /mnt/backup || problems+=("backup disk /mnt/backup not mounted")
