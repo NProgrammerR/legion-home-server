@@ -204,6 +204,12 @@ views:
       heading: Lists
       icon: mdi:format-list-checks
     - type: todo-list
+      title: Tasks
+      entity: todo.todo
+      display_order: duedate_asc
+      hide_completed: true
+    - type: todo-list
+      title: Shopping
       entity: todo.shopping_list
 - title: Energy
   path: energy
