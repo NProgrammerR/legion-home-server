@@ -182,7 +182,7 @@
             importance: high
             priority: high
             ttl: 0
-            vibrationPattern: "0, 500, 250, 500, 250, 500"
+            vibrationPattern: 0, 500, 250, 500, 250, 500
   - action: input_datetime.set_datetime
     target:
       entity_id: input_datetime.reminder_last_sent
@@ -212,10 +212,19 @@
       status: needs_action
     response_variable: td
   - variables:
-      tasks: >-
-        {% set ns = namespace(l=[]) %}{% for i in td['todo.todo']['items'] if i.due is defined and i.due %}{% if 'T' in i.due %}{% set a = as_timestamp(i.due) | int %}{% set b = a %}{% set lbl = as_local(as_datetime(i.due)).strftime('%a %d.%m %H:%M') %}{% else %}{% set d = as_local(as_datetime(i.due ~ ' 00:00:00')) %}{% set a = as_timestamp(d + timedelta(hours=9)) | int %}{% set b = as_timestamp(d + timedelta(days=1)) | int %}{% set lbl = d.strftime('%a %d.%m') %}{% endif %}{% set ns.l = ns.l + [dict(i, t_due=a, t_over=b, lbl=lbl)] %}{% endfor %}{{ ns.l | sort(attribute='t_due') }}
-      push: >-
-        {% set ns = namespace(l=[]) %}{% for t in tasks %}{% set over = now_ts - t.t_over %}{% if t.t_due // 60 == now_ts // 60 %}{% set ns.l = ns.l + [dict(t, kind='due', over=0)] %}{% elif over >= 1800 and mi == 0 and 9 <= hr <= 21 and (over >= 172800 or hr % 2 == 1) %}{% set ns.l = ns.l + [dict(t, kind='over', over=over)] %}{% endif %}{% endfor %}{{ ns.l }}
+      tasks: '{% set ns = namespace(l=[]) %}{% for i in td[''todo.todo''][''items'']
+        if i.due is defined and i.due %}{% if ''T'' in i.due %}{% set a = as_timestamp(i.due)
+        | int %}{% set b = a %}{% set lbl = as_local(as_datetime(i.due)).strftime(''%a
+        %d.%m %H:%M'') %}{% else %}{% set d = as_local(as_datetime(i.due ~ '' 00:00:00''))
+        %}{% set a = as_timestamp(d + timedelta(hours=9)) | int %}{% set b = as_timestamp(d
+        + timedelta(days=1)) | int %}{% set lbl = d.strftime(''%a %d.%m'') %}{% endif
+        %}{% set ns.l = ns.l + [dict(i, t_due=a, t_over=b, lbl=lbl)] %}{% endfor %}{{
+        ns.l | sort(attribute=''t_due'') }}'
+      push: '{% set ns = namespace(l=[]) %}{% for t in tasks %}{% set over = now_ts
+        - t.t_over %}{% if t.t_due // 60 == now_ts // 60 %}{% set ns.l = ns.l + [dict(t,
+        kind=''due'', over=0)] %}{% elif over >= 1800 and mi == 0 and 9 <= hr <= 21
+        and (over >= 172800 or hr % 2 == 1) %}{% set ns.l = ns.l + [dict(t, kind=''over'',
+        over=over)] %}{% endif %}{% endfor %}{{ ns.l }}'
   - if:
     - condition: template
       value_template: '{{ hr == 8 and mi == 0 }}'
@@ -231,10 +240,10 @@
       - action: notify.mobile_app_phone
         data:
           title: 'Tasks: {{ late | count }} overdue, {{ soon | count }} due today'
-          message: >-
-            {% for t in late %}⚠ {{ t.summary }} ({{ ((now_ts - t.t_over) // 86400) | int }}d)
-            {% endfor %}{% for t in soon %}• {{ t.summary }}{{ ' ' ~ (t.t_due | timestamp_custom('%H:%M')) if 'T' in t.due else '' }}
-            {% endfor %}
+          message: '{% for t in late %}⚠ {{ t.summary }} ({{ ((now_ts - t.t_over)
+            // 86400) | int }}d) {% endfor %}{% for t in soon %}• {{ t.summary }}{{
+            '' '' ~ (t.t_due | timestamp_custom(''%H:%M'')) if ''T'' in t.due else
+            '''' }} {% endfor %}'
           data:
             tag: task_summary
             clickAction: /todo?entity_id=todo.todo
@@ -247,10 +256,12 @@
       sequence:
       - action: notify.mobile_app_phone
         data:
-          title: >-
-            {% set t = repeat.item %}{% if t.kind == 'due' %}{{ 'Task due' if 'T' in t.due else 'Due today' }}: {{ t.summary }}{% else %}{% set h = (t.over // 3600) | int %}OVERDUE {{ (h // 24) ~ 'd ' ~ (h % 24) ~ 'h' if h >= 24 else h ~ 'h' }}: {{ t.summary }}{% endif %}
-          message: >-
-            {{ repeat.item.description ~ ' · ' if repeat.item.description else '' }}due {{ repeat.item.lbl }}
+          title: '{% set t = repeat.item %}{% if t.kind == ''due'' %}{{ ''Task due''
+            if ''T'' in t.due else ''Due today'' }}: {{ t.summary }}{% else %}{% set
+            h = (t.over // 3600) | int %}OVERDUE {{ (h // 24) ~ ''d '' ~ (h % 24)
+            ~ ''h'' if h >= 24 else h ~ ''h'' }}: {{ t.summary }}{% endif %}'
+          message: '{{ repeat.item.description ~ '' · '' if repeat.item.description
+            else '''' }}due {{ repeat.item.lbl }}'
           data:
             tag: task_{{ repeat.item.uid }}
             clickAction: /todo?entity_id=todo.todo
@@ -343,3 +354,33 @@
           item: '{{ uid }}'
           due_date: '{{ (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') }}'
   mode: queued
+- id: roborock_empty_bin_todo
+  alias: 'Roborock: empty bin todo'
+  description: Adds 'Empty Roborock bin' to Todo every 4 cleaning runs (~every 8-9
+    days at ~3.3 runs/week).
+  triggers:
+  - trigger: state
+    entity_id: sensor.q5_pro_total_cleaning_count
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.from_state.state not in [''unknown'',''unavailable'']
+      and trigger.to_state.state | int(0) > trigger.from_state.state | float(0) |
+      int and (trigger.to_state.state | int(0)) % 4 == 0 }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Empty Roborock bin'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Empty Roborock bin
+      due_date: '{{ now().date() }}'
+      description: Also tap dust off the filter. Auto-added every 4 runs.
+  mode: single
