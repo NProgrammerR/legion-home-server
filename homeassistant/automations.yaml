@@ -532,3 +532,34 @@
       due_date: '{{ now().date() }}'
       description: Check care labels (usually 60 °C). Dry fully, tumble with dryer balls. Every 4 months.
   mode: single
+- id: fridge_clean_todo
+  alias: 'Fridge full clean: todo every 4 months'
+  description: Sunday after the pillow wash (2nd Saturday of Jan/May/Sep) 08:00 adds
+    'Clean fridge' to todo.todo.
+  triggers:
+  - trigger: time
+    at: 08:00:00
+  conditions:
+  - condition: template
+    value_template: '{{ now().weekday() == 6 and 9 <= now().day <= 15 and now().month
+      in [1, 5, 9] }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Clean fridge'' not in (items[''todo.todo''][''items''] |
+      map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Clean fridge
+      due_date: '{{ now().date() }}'
+      description: Empty it, wash shelves/drawers in warm soapy water, wipe inside
+        with water + baking soda or vinegar, clean door seal folds and drain hole,
+        dry. Every 4 months.
+  mode: single
