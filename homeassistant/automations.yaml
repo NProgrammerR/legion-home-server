@@ -445,3 +445,34 @@
     target:
       entity_id: counter.nights_since_sheet_change
   mode: queued
+- id: manual_vacuum_todo
+  alias: 'Manual vacuum: todo every 2 weeks'
+  description: Every other Saturday (from 2026-12-19) at 08:00 adds 'Vacuum manually'
+    to todo.todo, due today (task_nag pushes 09:00). Skips if one is already open.
+  triggers:
+  - trigger: time
+    at: 08:00:00
+  conditions:
+  - condition: template
+    value_template: '{{ (now().date() - as_datetime(''2026-12-19'').date()).days %
+      14 == 0 }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Vacuum manually'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Vacuum manually
+      due_date: '{{ now().date() }}'
+      description: Corners, skirting boards, thresholds, under/behind bed and sofa,
+        entrance mat, sofa + cushions, curtains/radiators. Mattress on sheet-change
+        day. Auto-added every 2 weeks.
+  mode: single
