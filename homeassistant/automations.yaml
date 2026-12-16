@@ -448,7 +448,8 @@
 - id: manual_vacuum_todo
   alias: 'Manual vacuum: todo every 2 weeks'
   description: Every other Saturday (from 2026-12-19) at 08:00 adds 'Vacuum manually'
-    to todo.todo, due today (task_nag pushes 09:00). Skips if one is already open.
+    to todo.todo, due today (task_nag pushes 09:00). Skips if one is already open
+    or I'm not home that morning.
   triggers:
   - trigger: time
     at: 08:00:00
@@ -456,6 +457,9 @@
   - condition: template
     value_template: '{{ (now().date() - as_datetime(''2026-12-19'').date()).days %
       14 == 0 }}'
+  - condition: state
+    entity_id: person.owner
+    state: home
   actions:
   - action: todo.get_items
     target:
@@ -475,4 +479,56 @@
       description: Corners, skirting boards, thresholds, under/behind bed and sofa,
         entrance mat, sofa + cushions, curtains/radiators. Mattress on sheet-change
         day. Auto-added every 2 weeks.
+  mode: single
+- id: washing_machine_clean_todo
+  alias: 'Washing machine clean: todo monthly'
+  description: 2nd Saturday of each month 08:00 adds 'Clean washing machine' to todo.todo.
+  triggers:
+  - trigger: time
+    at: 08:00:00
+  conditions:
+  - condition: template
+    value_template: '{{ now().weekday() == 5 and 8 <= now().day <= 14 }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Clean washing machine'' not in (items[''todo.todo''][''items''] | map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Clean washing machine
+      due_date: '{{ now().date() }}'
+      description: Empty 90 °C cycle, wipe door seal, clean detergent drawer and drain filter. Monthly.
+  mode: single
+- id: pillows_duvet_wash_todo
+  alias: 'Pillows + duvet wash: todo every 4 months'
+  description: 2nd Saturday of Jan/May/Sep 08:00 adds 'Wash pillows + duvet' to todo.todo.
+  triggers:
+  - trigger: time
+    at: 08:00:00
+  conditions:
+  - condition: template
+    value_template: '{{ now().weekday() == 5 and 8 <= now().day <= 14 and now().month in [1, 5, 9] }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Wash pillows + duvet'' not in (items[''todo.todo''][''items''] | map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Wash pillows + duvet
+      due_date: '{{ now().date() }}'
+      description: Check care labels (usually 60 °C). Dry fully, tumble with dryer balls. Every 4 months.
   mode: single
