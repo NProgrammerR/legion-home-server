@@ -384,3 +384,64 @@
       due_date: '{{ now().date() }}'
       description: Also tap dust off the filter. Auto-added every 4 runs.
   mode: single
+- id: bed_sheets_count_night
+  alias: 'Bed sheets: count night at home'
+  description: At 04:00, if I'm home, +1 to counter.nights_since_sheet_change. At
+    14 nights adds 'Change bed sheets' to todo.todo (nagged by task_nag).
+  triggers:
+  - trigger: time
+    at: 04:00:00
+  conditions:
+  - condition: state
+    entity_id: person.owner
+    state: home
+  actions:
+  - action: counter.increment
+    target:
+      entity_id: counter.nights_since_sheet_change
+  - condition: template
+    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >= 14
+      }}'
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Change bed sheets'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
+  - action: todo.add_item
+    target:
+      entity_id: todo.todo
+    data:
+      item: Change bed sheets
+      due_date: '{{ now().date() }}'
+      description: '{{ states(''counter.nights_since_sheet_change'') }} nights slept
+        at home since the last change. Marking this done resets the counter.'
+  mode: single
+- id: bed_sheets_reset
+  alias: 'Bed sheets: reset counter when task done'
+  description: When 'Change bed sheets' is no longer open in todo.todo (done or removed)
+    and the counter is at/over 14, reset counter.nights_since_sheet_change.
+  triggers:
+  - trigger: state
+    entity_id: todo.todo
+  conditions:
+  - condition: template
+    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >= 14
+      }}'
+  actions:
+  - action: todo.get_items
+    target:
+      entity_id: todo.todo
+    data:
+      status: needs_action
+    response_variable: items
+  - condition: template
+    value_template: '{{ ''Change bed sheets'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
+  - action: counter.reset
+    target:
+      entity_id: counter.nights_since_sheet_change
+  mode: queued
