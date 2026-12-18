@@ -37,26 +37,6 @@
     data:
       message: Cleaning
   mode: single
-- id: '1792227007709'
-  alias: New automation
-  description: ''
-  triggers:
-  - trigger: zone.entered
-    target:
-      entity_id: person.owner
-    options:
-      behavior: each
-      for: 00:00:00
-      zone: zone.home
-  conditions: []
-  actions:
-  - action: notify.send_message
-    metadata: {}
-    target:
-      device_id: 43ef60332863e15b87646a89e4b313db
-    data:
-      message: 'Is Home '
-  mode: single
 - id: '1792227530113'
   alias: Left home
   description: ''
@@ -400,8 +380,8 @@
     target:
       entity_id: counter.nights_since_sheet_change
   - condition: template
-    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >= 7
-      }}'
+    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >=
+      7 }}'
   - action: todo.get_items
     target:
       entity_id: todo.todo
@@ -422,15 +402,15 @@
   mode: single
 - id: bed_sheets_reset
   alias: 'Bed sheets: reset counter when task done'
-  description: When 'Change bed sheets + pillowcase' is no longer open in todo.todo (done or removed)
-    and the counter is at/over 7, reset counter.nights_since_sheet_change.
+  description: When 'Change bed sheets + pillowcase' is no longer open in todo.todo
+    (done or removed) and the counter is at/over 7, reset counter.nights_since_sheet_change.
   triggers:
   - trigger: state
     entity_id: todo.todo
   conditions:
   - condition: template
-    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >= 7
-      }}'
+    value_template: '{{ states(''counter.nights_since_sheet_change'') | int(0) >=
+      7 }}'
   actions:
   - action: todo.get_items
     target:
@@ -497,14 +477,16 @@
       status: needs_action
     response_variable: items
   - condition: template
-    value_template: '{{ ''Clean washing machine'' not in (items[''todo.todo''][''items''] | map(attribute=''summary'') | list) }}'
+    value_template: '{{ ''Clean washing machine'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
   - action: todo.add_item
     target:
       entity_id: todo.todo
     data:
       item: Clean washing machine
       due_date: '{{ now().date() }}'
-      description: Empty 90 °C cycle, wipe door seal, clean detergent drawer and drain filter. Monthly.
+      description: Empty 90 °C cycle, wipe door seal, clean detergent drawer and drain
+        filter. Monthly.
   mode: single
 - id: pillows_duvet_wash_todo
   alias: 'Pillows + duvet wash: todo every 4 months'
@@ -514,7 +496,8 @@
     at: 08:00:00
   conditions:
   - condition: template
-    value_template: '{{ now().weekday() == 5 and 8 <= now().day <= 14 and now().month in [1, 5, 9] }}'
+    value_template: '{{ now().weekday() == 5 and 8 <= now().day <= 14 and now().month
+      in [1, 5, 9] }}'
   actions:
   - action: todo.get_items
     target:
@@ -523,14 +506,16 @@
       status: needs_action
     response_variable: items
   - condition: template
-    value_template: '{{ ''Wash pillows + duvet'' not in (items[''todo.todo''][''items''] | map(attribute=''summary'') | list) }}'
+    value_template: '{{ ''Wash pillows + duvet'' not in (items[''todo.todo''][''items'']
+      | map(attribute=''summary'') | list) }}'
   - action: todo.add_item
     target:
       entity_id: todo.todo
     data:
       item: Wash pillows + duvet
       due_date: '{{ now().date() }}'
-      description: Check care labels (usually 60 °C). Dry fully, tumble with dryer balls. Every 4 months.
+      description: Check care labels (usually 60 °C). Dry fully, tumble with dryer
+        balls. Every 4 months.
   mode: single
 - id: fridge_clean_todo
   alias: 'Fridge full clean: todo every 4 months'
