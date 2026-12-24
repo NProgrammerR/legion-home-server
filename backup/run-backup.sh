@@ -30,8 +30,9 @@ restic unlock
 # passed: restic exits non-zero (incomplete snapshot) on a missing path, which would
 # fail the whole nightly run. Secrets (.ssh, tokens, ~/datadog with its API key) are
 # deliberately not listed here; that is the owner's call.
+# android (2026-12-24, owner's call) includes the app signing keys; build output is excluded below.
 OPTIONAL=""
-for p in newsrank car y8-complaint print3d roomeq roborock-map claude-idle Videos update-logs \
+for p in newsrank car y8-complaint print3d roomeq roborock-map claude-idle Videos update-logs android \
          .gitconfig .bashrc .profile; do
   if [ -e "/home/legion/$p" ]; then
     OPTIONAL="$OPTIONAL /home/legion/$p"
@@ -74,6 +75,10 @@ restic backup --host legion --tag nightly --one-file-system \
   --exclude /home/legion/immich/library/thumbs \
   --exclude /home/legion/immich/library/encoded-video \
   --exclude /home/legion/backup/restic-password \
+  --exclude "'/home/legion/android/*/build'" \
+  --exclude "'/home/legion/android/*/app/build'" \
+  --exclude "'/home/legion/android/*/.gradle'" \
+  --exclude "'/home/legion/android/*/.kotlin'" \
   --exclude /home/legion/homeassistant/deps \
   --exclude /home/legion/homeassistant/tts \
   --exclude /home/legion/homeassistant/.cache \
