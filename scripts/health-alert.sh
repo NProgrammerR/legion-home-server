@@ -35,13 +35,14 @@ problems=()
 
 # Containers: every container with a restart policy is expected to be running (and healthy if it has a healthcheck)
 # (if the docker daemon itself doesn't answer, that is reported instead of silently checking nothing)
-if ids=$(docker ps -aq 2>/dev/null); then
+# (timeout: a frozen daemon must not hang this script, or the timer never fires again)
+if ids=$(timeout -k 5 20 docker ps -aq 2>/dev/null); then
   [ -n "$ids" ] && while read -r name policy status health; do
     case $policy in always|unless-stopped|on-failure) ;; *) continue ;; esac
     if [ "$status" != running ]; then problems+=("container $name is $status")
     elif [ "$health" = unhealthy ]; then problems+=("container $name is unhealthy"); fi
-  done < <(docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $ids 2>/dev/null | sed 's#^/##')
-  if [ -n "$EXPECTED" ] && names=$(docker ps -a --format '{{.Names}}' 2>/dev/null); then
+  done < <(timeout -k 5 20 docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $ids 2>/dev/null | sed 's#^/##')
+  if [ -n "$EXPECTED" ] && names=$(timeout -k 5 20 docker ps -a --format '{{.Names}}' 2>/dev/null); then
     for c in $EXPECTED; do
       grep -qxF "$c" <<<"$names" || problems+=("container $c missing")
     done
@@ -110,7 +111,7 @@ for h in /sys/class/hwmon/hwmon*; do
           hot "NVMe $d" "$(( $(cat "$h/temp1_input" 2>/dev/null || echo 0) / 1000 ))" "$lim" ;;
   esac
 done
-command -v nvidia-smi >/dev/null && hot GPU "$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -dc 0-9)" "$TEMP_GPU_MAX"
+command -v nvidia-smi >/dev/null && hot GPU "$(timeout -k 5 20 nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -dc 0-9)" "$TEMP_GPU_MAX"
 
 # Clock sync (systemd-timesyncd)
 [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] || problems+=("clock not NTP-synchronized")
@@ -148,7 +149,8 @@ echo "$now" > "$PREV"
 
 # Try to deliver everything pending
 if [ -s "$PENDING" ]; then
-  body=$(tail -c 900 "$PENDING" | tr '"\\\n' "'/ ")
+  # (iconv drops a letter cut in half by tail -c; HA rejects invalid UTF-8)
+  body=$(tail -c 900 "$PENDING" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null | tr '"\\\n' "'/ ")
   T=$(cat "$HOME/.ha_token")
   if curl -sf -m 15 -X POST -H @<(printf 'Authorization: Bearer %s\n' "$T") -H "Content-Type: application/json" \
        -d "{\"title\":\"legion health\",\"message\":\"$body\"}" \

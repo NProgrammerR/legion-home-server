@@ -73,6 +73,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | openWakeWord | :10400 | container `openwakeword` (plain `docker run`, not compose) | Wake word "Hey Jarvis" for the satellite |
 | Voice satellite | :10700 | user service `wyoming-satellite` | Wyoming satellite "Legion": laptop mic (`mic_denoised`) in, speakers out |
 | Ask Claude bridge | 127.0.0.1:8765 | user service `ask-claude` ([`ask-claude/server.py`](ask-claude/server.py)) | "Hey Jarvis, ask Claude …" → `claude -p` → spoken answer. Also `/news` |
+| NewsRank | http://192.168.1.X:8095 | user service `newsrank` + timers `newsrank-refresh` (06:30, 16:00), `newsrank-push` (07:30) | News snippets ranked by rated usefulness ([`newsrank/newsrank.py`](newsrank/newsrank.py)); summaries via `claude -p` |
 | Nordic Green sync | n/a | user timer `nordicgreen-sync` (every 3 h) | Imports hourly electricity use and cost into HA statistics ([`nordicgreen/sync.py`](nordicgreen/sync.py)); shown on the Energy dashboard |
 | TV watch | n/a | user service `tv-watch` ([`scripts/tv-watch.sh`](scripts/tv-watch.sh)) | Stops Moonlight / kiosk playback when the TV turns off |
 | Immich | http://192.168.1.X:2283 | `immich` (server, ML, Postgres, Valkey) | Photo library |
@@ -92,7 +93,7 @@ Home Assistant's built-in go2rtc also uses 127.0.0.1:18554 (RTSP) and :18555 (We
 All the ports above listen on every interface. Since 2026-11-25 `ufw` filters what the LAN can reach (current rules: [`system/ufw-status.txt`](system/ufw-status.txt)):
 
 - Default: deny incoming, allow outgoing. Blocked packets are logged (`journalctl -k | grep 'UFW BLOCK'`).
-- From the LAN only (192.168.1.X/24, IPv6 ULA `fc00::/7`, link-local `fe80::/10`): TCP 22, 8123, 5580, 5540, 8384, 22000, 61208, 18555, 4070, 2283, 3000, 10300, and all UDP. UDP is left open on the LAN because Matter, Thread, mDNS and SSDP use random ports. The phone's VPN subnet `10.0.100.0/24` gets the same TCP ports and all UDP (without it the HA app shows "Connection lost" whenever the phone VPN is on).
+- From the LAN only (192.168.1.X/24, IPv6 ULA `fc00::/7`, link-local `fe80::/10`): TCP 22, 8123, 5580, 5540, 8384, 22000, 61208, 18555, 4070, 2283, 3000, 10300, and all UDP. UDP is left open on the LAN because Matter, Thread, mDNS and SSDP use random ports. The phone's VPN subnet `10.0.X.X/24` gets the same TCP ports and all UDP (without it the HA app shows "Connection lost" whenever the phone VPN is on).
 - Docker networks (172.16.0.0/12) may reach host services (Homepage widgets query HA and Glances).
 - Ollama (:11434) is not opened to the LAN.
 - Ports published by Docker bypass ufw, because Docker writes its own iptables rules. A `DOCKER-USER` block in `/etc/ufw/after.rules` / `after6.rules` ([`system/etc/ufw/`](system/etc/ufw)) applies the same LAN/VPN-only policy to them.
@@ -234,6 +235,7 @@ backup/            run-backup.sh
 docs/server-notes.md  full admin notes and change history (CLAUDE.md points here)
 scripts/           ha-get (read-only HA REST helper), update-all, power-watch, tv-watch, …
 ask-claude/        "Hey Jarvis, ask Claude" bridge (HA rest_command -> claude -p)
+newsrank/          news snippets ranked by usefulness (LAN web app)
 nordicgreen/       electricity use/cost -> HA statistics
 ```
 

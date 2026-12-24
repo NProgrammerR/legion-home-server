@@ -3,4 +3,5 @@ Description=Health check: push a phone alert when a container/service/disk/backu
 
 [Service]
 Type=oneshot
+TimeoutStartSec=3min
 ExecStart=/home/legion/scripts/health-alert.sh

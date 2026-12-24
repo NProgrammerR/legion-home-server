@@ -31,7 +31,7 @@ restic unlock
 # fail the whole nightly run. Secrets (.ssh, tokens, ~/datadog with its API key) are
 # deliberately not listed here; that is the owner's call.
 OPTIONAL=""
-for p in car y8-complaint print3d roomeq roborock-map claude-idle Videos update-logs \
+for p in newsrank car y8-complaint print3d roomeq roborock-map claude-idle Videos update-logs \
          .gitconfig .bashrc .profile; do
   if [ -e "/home/legion/$p" ]; then
     OPTIONAL="$OPTIONAL /home/legion/$p"
@@ -66,6 +66,7 @@ restic backup --host legion --tag nightly --one-file-system \
   $OPTIONAL \
   --exclude /home/legion/.tvkiosk/chrome \
   --exclude /home/legion/roomeq/.venv \
+  --exclude /home/legion/newsrank/venv \
   --exclude /home/legion/.local/bin/uv \
   --exclude /home/legion/.config/google-chrome \
   --exclude "'*/__pycache__'" \

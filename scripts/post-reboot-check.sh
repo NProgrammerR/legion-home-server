@@ -14,6 +14,9 @@ for i in $(seq 1 60); do
 done
 sleep 60   # give healthchecks time to settle
 
+# Parked containers (stopped AND restart policy "no") are not expected to be up; same rule as update-all.sh.
+PARKED=" $(docker inspect -f '{{if and (eq .HostConfig.RestartPolicy.Name "no") (not .State.Running)}}{{.Name}}{{end}}' $EXPECTED 2>/dev/null | tr -d '/' | xargs) "
+EXPECTED=$(for c in $EXPECTED; do [[ "$PARKED" == *" $c "* ]] || echo "$c"; done | xargs)
 PROBLEMS=()
 {
   echo "Post-reboot check, $(date '+%F %T')"

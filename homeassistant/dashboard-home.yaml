@@ -27,7 +27,7 @@ views:
       features:
       - type: light-brightness
     - type: tile
-      entity: media_player.living_room_tv
+      entity: media_player.tv_ue55cu7172uxxh
       name: TV
       tap_action:
         action: toggle

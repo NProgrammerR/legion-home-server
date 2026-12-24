@@ -1,0 +1,7 @@
+[Unit]
+Description=NewsRank: push the top 5 to the phone
+
+[Service]
+Type=oneshot
+Environment=NEWSRANK_HOST=192.168.1.X
+ExecStart=%h/newsrank/venv/bin/python %h/newsrank/newsrank.py push

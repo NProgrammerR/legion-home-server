@@ -19,20 +19,37 @@ Anywhere                   ALLOW IN    172.16.0.0/12              # docker netwo
 3000/tcp                   ALLOW IN    192.168.1.X/24            # homepage
 10300/tcp                  ALLOW IN    192.168.1.X/24            # whisper
 Anywhere                   ALLOW IN    192.168.1.X/24/udp        # LAN udp (mDNS/SSDP/Matter/Thread/syncthing)
-22/tcp                     ALLOW IN    10.0.100.0/24              # VPN clients
-8123/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-5580/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-5540/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-8384/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-22000/tcp                  ALLOW IN    10.0.100.0/24              # VPN clients
-61208/tcp                  ALLOW IN    10.0.100.0/24              # VPN clients
-18555/tcp                  ALLOW IN    10.0.100.0/24              # VPN clients
-4070/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-2283/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-3000/tcp                   ALLOW IN    10.0.100.0/24              # VPN clients
-10300/tcp                  ALLOW IN    10.0.100.0/24              # VPN clients
-Anywhere                   ALLOW IN    10.0.100.0/24/udp          # VPN clients
+22/tcp                     ALLOW IN    10.0.X.X/24              # VPN clients
+8123/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+5580/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+5540/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+8384/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+22000/tcp                  ALLOW IN    10.0.X.X/24              # VPN clients
+61208/tcp                  ALLOW IN    10.0.X.X/24              # VPN clients
+18555/tcp                  ALLOW IN    10.0.X.X/24              # VPN clients
+4070/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+2283/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+3000/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+10300/tcp                  ALLOW IN    10.0.X.X/24              # VPN clients
+Anywhere                   ALLOW IN    10.0.X.X/24/udp          # VPN clients
 Anywhere                   ALLOW IN    192.168.1.X/tcp         # samsung-tv upnp events
+22/tcp                     ALLOW IN    10.0.X.X/24              # legion VPN clients
+8123/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+5580/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+5540/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+8384/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+22000/tcp                  ALLOW IN    10.0.X.X/24              # legion VPN clients
+61208/tcp                  ALLOW IN    10.0.X.X/24              # legion VPN clients
+18555/tcp                  ALLOW IN    10.0.X.X/24              # legion VPN clients
+4070/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+2283/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+3000/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+10300/tcp                  ALLOW IN    10.0.X.X/24              # legion VPN clients
+Anywhere                   ALLOW IN    10.0.X.X/24/udp          # legion VPN clients
+VPN-PORT/udp                  ALLOW IN    Anywhere                   # WireGuard wg1
+8095/tcp                   ALLOW IN    192.168.1.X/24            # newsrank
+8095/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+8095/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
 22/tcp                     ALLOW IN    fc00::/7                   # ssh
 8123/tcp                   ALLOW IN    fc00::/7                   # home-assistant
 5580/tcp                   ALLOW IN    fc00::/7                   # matter-server
@@ -59,4 +76,7 @@ Anywhere (v6)              ALLOW IN    fc00::/7/udp               # LAN udp (mDN
 3000/tcp                   ALLOW IN    fe80::/10                  # homepage
 10300/tcp                  ALLOW IN    fe80::/10                  # whisper
 Anywhere (v6)              ALLOW IN    fe80::/10/udp              # LAN udp (mDNS/SSDP/Matter/Thread/syncthing)
+VPN-PORT/udp (v6)             ALLOW IN    Anywhere (v6)              # WireGuard wg1
+
+Anywhere on eno1           ALLOW FWD   10.0.X.X/24 on wg1       # legion VPN to LAN
 

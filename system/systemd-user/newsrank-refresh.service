@@ -1,0 +1,7 @@
+[Unit]
+Description=NewsRank: fetch and summarise new stories
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+ExecStart=%h/newsrank/venv/bin/python -W ignore %h/newsrank/newsrank.py refresh

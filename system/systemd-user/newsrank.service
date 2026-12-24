@@ -1,0 +1,10 @@
+[Unit]
+Description=NewsRank: news snippets ranked by usefulness (LAN web app :8095)
+
+[Service]
+ExecStart=%h/newsrank/venv/bin/python %h/newsrank/newsrank.py serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -26,6 +26,12 @@ EXPECTED="homeassistant matter-server openwakeword immich_server immich_machine_
 MATTER_PROBE=light.kori_lamppu   # a Matter entity that should always be reachable
 # Plain `docker run` containers (not in compose): name|image|run args. Recreated when the image changes.
 SOLO=("openwakeword|rhasspy/wyoming-openwakeword|--restart unless-stopped -p 127.0.0.1:10400:10400 -p 192.168.1.X:10400:10400 IMG --preload-model hey_jarvis --threshold 0.3 --trigger-level 1")
+# Parked containers (stopped AND restart policy "no", e.g. openwakeword/qbittorrent since 2026-12-22) are left alone:
+# not updated, recreated or health-checked. Un-park: docker update --restart=unless-stopped NAME && docker start NAME
+PARKED=" $(docker inspect -f '{{if and (eq .HostConfig.RestartPolicy.Name "no") (not .State.Running)}}{{.Name}}{{end}}' $EXPECTED 2>/dev/null | tr -d '/' | xargs) "
+unparked() { local x o=(); for x in "$@"; do [[ "$PARKED" == *" ${x%%|*} "* ]] || o+=("$x"); done; [ ${#o[@]} -eq 0 ] || printf '%s\n' "${o[@]}"; }
+STACKS=$(unparked $STACKS | xargs); EXPECTED=$(unparked $EXPECTED | xargs); mapfile -t SOLO < <(unparked "${SOLO[@]}")
+[ -z "${PARKED// /}" ] || echo "Parked, skipped:$PARKED"
 # Python venvs in ~/.local/share: venv|packages to upgrade (only these, plus deps they need)|user service to restart
 PYAPPS=("whisper-gpu-venv|wyoming-faster-whisper|whisper-gpu"
         "nordicgreen-venv|requests websocket-client|"
@@ -40,7 +46,7 @@ PROBLEMS=()
 
 say()    { echo "$*" | tee -a "$LOG"; }
 notify() { curl -sf -m 20 -X POST -H @<(printf 'Authorization: Bearer %s\n' "$T") -H "Content-Type: application/json" \
-             -d "{\"title\":\"$1\",\"message\":\"$(echo "$2" | tr '"\\\n' "'/ " | head -c 450)\"}" \
+             -d "{\"title\":\"$1\",\"message\":\"$(echo "$2" | tr '"\\\n' "'/ " | head -c 450 | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)\"}" \
              http://localhost:8123/api/services/notify/mobile_app_phone >/dev/null; }
 ha_version() { curl -s -m 5 -H @<(printf 'Authorization: Bearer %s\n' "$T") http://localhost:8123/api/config \
              | python3 -c 'import sys,json;print(json.load(sys.stdin)["version"])' 2>/dev/null || echo "?"; }
