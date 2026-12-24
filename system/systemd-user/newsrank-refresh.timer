@@ -1,9 +1,11 @@
 [Unit]
-Description=NewsRank refresh twice a day
+Description=NewsRank refresh four times a day
 
 [Timer]
 OnCalendar=*-*-* 06:30
+OnCalendar=*-*-* 11:30
 OnCalendar=*-*-* 16:00
+OnCalendar=*-*-* 20:30
 Persistent=true
 
 [Install]

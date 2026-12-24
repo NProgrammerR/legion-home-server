@@ -73,7 +73,7 @@ Most services run in Docker Compose; SSH, Ollama, Glances, raspotify and the voi
 | openWakeWord | :10400 | container `openwakeword` (plain `docker run`, not compose) | Wake word "Hey Jarvis" for the satellite |
 | Voice satellite | :10700 | user service `wyoming-satellite` | Wyoming satellite "Legion": laptop mic (`mic_denoised`) in, speakers out |
 | Ask Claude bridge | 127.0.0.1:8765 | user service `ask-claude` ([`ask-claude/server.py`](ask-claude/server.py)) | "Hey Jarvis, ask Claude …" → `claude -p` → spoken answer. Also `/news` |
-| NewsRank | http://192.168.1.X:8095 | user service `newsrank` + timers `newsrank-refresh` (06:30, 16:00), `newsrank-push` (07:30) | News snippets ranked by rated usefulness ([`newsrank/newsrank.py`](newsrank/newsrank.py)); summaries via `claude -p` |
+| NewsRank | http://192.168.1.X:8095 | user service `newsrank` + timers `newsrank-refresh` (06:30, 11:30, 16:00, 20:30), `newsrank-push` (07:30) | News snippets ranked by rated usefulness ([`newsrank/newsrank.py`](newsrank/newsrank.py)); summaries via `claude -p` |
 | Nordic Green sync | n/a | user timer `nordicgreen-sync` (every 3 h) | Imports hourly electricity use and cost into HA statistics ([`nordicgreen/sync.py`](nordicgreen/sync.py)); shown on the Energy dashboard |
 | TV watch | n/a | user service `tv-watch` ([`scripts/tv-watch.sh`](scripts/tv-watch.sh)) | Stops Moonlight / kiosk playback when the TV turns off |
 | Immich | http://192.168.1.X:2283 | `immich` (server, ML, Postgres, Valkey) | Photo library |

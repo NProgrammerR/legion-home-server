@@ -19,8 +19,8 @@ p{margin:0 0 12px}.why{color:var(--hot);font-weight:550}ul{margin:0 0 14px;paddi
 a{color:var(--hot)}
 .bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:8px 16px calc(10px + env(safe-area-inset-bottom))}
 .bar>div{max-width:608px;margin:auto}.bar .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);padding-bottom:4px}
-.rate{display:grid;grid-template-columns:repeat(5,1fr) 1.3fr;gap:6px}.rate button{border:1px solid var(--line);border-radius:12px;min-height:50px;font-weight:650}
-.rate button[aria-pressed=true]{background:var(--hot);color:var(--on)}.rate .skip{border-color:transparent;color:var(--dim);font-weight:500}
+.rate{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.rate button{border:1px solid var(--line);border-radius:12px;min-height:50px;font-weight:650}
+.rate button[aria-pressed=true]{background:var(--hot);color:var(--on)}
 .next{color:var(--dim);font-size:15px;padding:14px 4px}
 .read p{font-size:18px;line-height:1.62;margin-bottom:18px}.read{padding-top:4px}
 .read img{display:block;width:100%;height:auto;border-radius:14px;margin-bottom:18px}
@@ -53,19 +53,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)return flus
 // Tell the server which story is really on screen; it stores how that story was picked.
 function shown(id,link){if(!document.hidden)api('show',{id,link:!!link}).catch(()=>{})}
 function bar(x){$('#bar').hidden=!x;if(!x)return;const b=[1,2,3,4,5].map(n=>el('button',{text:n,'aria-label':`Usefulness ${n} of 5`,'aria-pressed':x.rating===n,on:()=>rate(x,n)}));
- b.push(el('button',{class:'skip',text:'Skip',on:()=>rate(x,null)}));$('#rate').replaceChildren(...b)}
+ $('#rate').replaceChildren(...b)}
 let sending=false;
 const rate=guard(async(x,n)=>{if(sending)return;sending=true;try{flush();S=await api('rate',{id:x.id,rating:n});if(location.hash)history.replaceState(null,'','/');show('feed');
- toast(n?`Rated ${n}. Feed updated.`:'Skipped',guard(async()=>{S=await api('undo',{id:x.id});const i=S.feed.findIndex(f=>f.id===x.id);if(i>0)S.feed.unshift(...S.feed.splice(i,1));$('#toast').hidden=true;show('feed')}))}finally{sending=false}});
+ toast(`Rated ${n}. Feed updated.`,guard(async()=>{S=await api('undo',{id:x.id});const i=S.feed.findIndex(f=>f.id===x.id);if(i>0)S.feed.unshift(...S.feed.splice(i,1));$('#toast').hidden=true;show('feed')}))}finally{sending=false}});
 const saver=x=>{const b=el('button',{class:'alt',text:x.saved?'Saved':'Save','aria-pressed':!!x.saved,on:guard(async()=>{const v=!x.saved;await api('save',{id:x.id,saved:v});x.saved=v;b.textContent=v?'Saved':'Save';b.setAttribute('aria-pressed',v)})});return b};
 function img(x){if(!x.image)return null;const i=el('img',{src:x.image,alt:'',referrerpolicy:'no-referrer'});i.onerror=()=>i.remove();return i}
 function times(){$('#time').textContent=S.week==null?'':`${S.today} min today`}
 function show(v){view=v;scrollTo(0,0);times();document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='feed')drawFeed();else{track(null);bar(null);(v==='saved'?saved:tune)()}}
 function drawFeed(){const x=S.feed[0],n=S.feed[1];track(x,false);bar(x);if(x)shown(x.id);
- if(!x)return m.replaceChildren(el('div',{class:'card'},el('div',{class:'in'},el('h1',{text:'You have read everything worth your time'}),el('p',{text:S.refreshing?'Finding new stories now. This takes a minute or two.':'New stories arrive at 06:30 and 16:00. You can also look now.'}),el('div',{class:'acts'},S.refreshing?null:el('button',{class:'main',text:'Find more stories',on:more}),el('button',{class:'alt',text:'Saved stories',on:()=>show('saved')})))));
+ if(!x)return m.replaceChildren(el('div',{class:'card'},el('div',{class:'in'},el('h1',{text:'You have read everything worth your time'}),el('p',{text:S.refreshing?'Finding new stories now. This takes a minute or two.':'New stories arrive at 06:30, 11:30, 16:00 and 20:30. You can also look now.'}),el('div',{class:'acts'},S.refreshing?null:el('button',{class:'main',text:'Find more stories',on:more}),el('button',{class:'alt',text:'Saved stories',on:()=>show('saved')})))));
  const c=el('article',{class:'card'},img(x),el('div',{class:'in'},meta(x),el('h1',{text:x.title}),el('p',{text:x.snippet}),el('p',{class:'why',text:x.why}),x.points.length?el('ul',{},...x.points.map(p=>el('li',{text:p}))):null,
   el('div',{class:'acts'},x.readable?el('button',{class:'main',text:'Read full story',on:()=>open(x.id)}):Object.assign(link(x),{className:'main'}),saver(x))));
- let sx,sy;c.ontouchstart=e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY};c.ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(dx<-90&&Math.abs(dy)<50)rate(x,null)};
  m.replaceChildren(c,n?el('div',{class:'next',text:'Next: '+n.title}):'')}
 const more=guard(async()=>{S=await api('refresh',{});drawFeed();if(S.refreshing)poll();else if(!S.feed.length)toast('Checked just now. Try again in 5 minutes.')});
 function poll(){clearTimeout(tick);tick=setTimeout(guard(async()=>{const top=S.feed[0]?.id;S=await api('feed');if(view==='feed'&&!location.hash&&(S.feed[0]?.id!==top||!top))drawFeed();if(S.refreshing)poll();else if(!S.feed.length)toast('Checked all sources. Nothing more worth showing right now.')}),6000)}

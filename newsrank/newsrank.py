@@ -14,8 +14,9 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) NewsReader/1.0"
 TOPICS = ["finland", "world", "tech", "ai", "self-hosting", "programming", "android", "fitness", "cars",
           "3d-printing", "science", "money", "other"]
 TRIAGE_MAX, SUMMARISE_MAX, SOURCE_MAX, MIN_SCORE = 240, 24, 3, 4.0
+TRIAGE_MIN, DAY_GOAL = 4, 50  # triage score a story needs; stories to have on offer per reading day
 # Self-study (STUDY.md): PROBES random triage rejects get a card per refresh; each feed slot shows one with chance PROBE_RATE.
-ALGO, PROBES, PROBE_RATE = "v1", 2, 1 / 15  # raise ALGO whenever ranking, prompts or models change
+ALGO, PROBES, PROBE_RATE = "v2", 1, 1 / 15  # raise ALGO whenever ranking, prompts or models change
 
 def db():
     c = sqlite3.connect(DB, timeout=20); c.row_factory = sqlite3.Row
@@ -52,7 +53,7 @@ def signal(r):
     return -0.6 if (r["card"] or 0) < 4 else -0.1
 
 def learn(c):
-    rows = c.execute("SELECT * FROM items WHERE seen IS NOT NULL AND base IS NOT NULL ORDER BY seen DESC LIMIT 600").fetchall()
+    rows = c.execute("SELECT * FROM items WHERE seen IS NOT NULL AND base IS NOT NULL ORDER BY seen DESC LIMIT 1500").fetchall()
     acc = {}
     for r in rows:
         s, w = signal(r), 0.5 ** ((time.time() - r["seen"]) / (45 * 86400))
@@ -85,7 +86,7 @@ def rank(c, limit=25):
     """The feed as (row, how it was chosen). kind: main, test, extra, or probe = a random story that triage rejected."""
     m = learn(c)
     pool = [(score(r, m), r) for r in c.execute("SELECT * FROM items WHERE state='ready' AND seen IS NULL AND probe IS NULL")]
-    probes = sorted(c.execute("SELECT * FROM items WHERE state='ready' AND seen IS NULL AND probe IS NOT NULL AND added > ?", (time.time() - 4 * 86400,)), key=lambda r: draw(r["id"]), reverse=True)
+    probes = sorted(c.execute("SELECT * FROM items WHERE state='ready' AND seen IS NULL AND probe IS NOT NULL AND triage < ? AND added > ?", (TRIAGE_MIN, time.time() - 4 * 86400)), key=lambda r: draw(r["id"]), reverse=True)
     # Good stories that past ratings pushed under the bar. Test cards come from here, so a topic can win its way back.
     hidden = [p for p in pool if p[0] < MIN_SCORE and p[1]["base"] * fresh(p[1]) >= 5]
     extra = sorted((p for p in pool if p[0] < MIN_SCORE and p[1]["extra"]), key=lambda p: -p[0])
@@ -170,10 +171,14 @@ def measure(rows):
             "rejects_rated": len(prated), "rejects_skipped": len(probes) - len(prated), "rejects_good_share": share(sum(r["rating"] >= 4 for r in prated), len(prated))}
 
 def report(c):
-    """The study starts at the first logged showing. Earlier ratings were used for tuning, so they are only a baseline."""
-    start = c.execute("SELECT min(ts) FROM shows").fetchone()[0] or time.time()
+    """Each algorithm version is judged on its own ratings. Those from before the first logged showing were used for tuning, so they are only a baseline."""
+    began = c.execute("SELECT algo, min(ts) FROM shows GROUP BY algo ORDER BY 2").fetchall()
+    first = began[0][1] if began else time.time()
+    start = next((t for a, t in began if a == ALGO), time.time())
+    old = [(a, t) for a, t in began if a != ALGO]; ends = [t for _, t in old[1:]] + [start]
     rows = c.execute("SELECT rating, base, pred, seen, probe, (SELECT place FROM shows WHERE item=items.id ORDER BY ts LIMIT 1) place FROM items WHERE seen IS NOT NULL ORDER BY seen").fetchall()
-    return {"started": time.strftime("%Y-%m-%d", time.localtime(start)), "algo": ALGO, "study": measure([r for r in rows if r["seen"] >= start]), "baseline": measure([r for r in rows if r["seen"] < start])}
+    return {"started": time.strftime("%Y-%m-%d", time.localtime(start)), "algo": ALGO, "study": measure([r for r in rows if r["seen"] >= start]),
+            "earlier": {a: measure([r for r in rows if t <= r["seen"] < e]) for (a, t), e in zip(old, ends)}, "baseline": measure([r for r in rows if r["seen"] < first])}
 
 def card(r, s=None):
     return {"id": r["id"], "url": r["url"], "title": r["headline"] or r["title"], "original": r["title"], "source": r["source"],
@@ -401,9 +406,9 @@ def refresh():
     with ThreadPoolExecutor(2) as ex: res = [x for l in ex.map(tri, [rows[i:i + 120] for i in range(0, len(rows), 120)]) for x in l]
     sc = {x["id"]: float(x["score"]) for x in res if x["id"] in byid}
     if not sc: sys.exit("triage failed, nothing changed")
-    ids = sorted((i for i in sc if sc[i] >= 5), key=lambda i: -sc[i])[:SUMMARISE_MAX * 2]
-    recent = c.execute("SELECT id, source, headline, snippet FROM items WHERE state='ready' AND (probe IS NULL OR seen IS NOT NULL) AND added > ? ORDER BY added DESC LIMIT 150", (time.time() - 5 * 86400,)).fetchall()
-    low = [i for i in sc if sc[i] < 5]; probes = random.sample(low, min(PROBES * 2, len(low)))  # twice as many as needed: some are duplicates
+    ids = sorted((i for i in sc if sc[i] >= TRIAGE_MIN), key=lambda i: -sc[i])[:SUMMARISE_MAX * 2]
+    recent = c.execute("SELECT id, source, headline, snippet FROM items WHERE state='ready' AND (probe IS NULL OR seen IS NOT NULL) AND added > ? ORDER BY added DESC LIMIT 300", (time.time() - 5 * 86400,)).fetchall()
+    low = [i for i in sc if sc[i] < TRIAGE_MIN]; probes = random.sample(low, min(PROBES * 2, len(low)))  # twice as many as needed: some are duplicates
     dup = set()
     if ids or probes:
         try: dup = dedupe([byid[i] for i in ids + probes], recent)
@@ -413,7 +418,7 @@ def refresh():
     probes = [i for i in probes if i not in dup][:PROBES]
     ids = cap([i for i in ids if i not in dup], lambda i: byid[i]["source"], sc)[:SUMMARISE_MAX]
     # Good stories over the caps stay 'new' and get another chance next run.
-    c.executemany("UPDATE items SET state='skip', base=? WHERE id=?", [(s, i) for i, s in sc.items() if s < 5])
+    c.executemany("UPDATE items SET state='skip', base=? WHERE id=?", [(s, i) for i, s in sc.items() if s < TRIAGE_MIN])
     c.executemany("UPDATE items SET probe=? WHERE id=?", [(len(probes) / len(low), i) for i in probes]); c.commit()
     with ThreadPoolExecutor(8) as ex: full = list(ex.map(extract, [byid[i] for i in ids + probes]))
     random.shuffle(full)  # the card writer must not see which ones triage rejected
@@ -426,14 +431,35 @@ def dig():
     """After a manual refresh that left the feed empty: make cards of the best recent stories that triage passed over."""
     c = db()
     if feed(c, 1) or promote(c): return
-    rows = c.execute("SELECT * FROM items WHERE state='skip' AND probe IS NULL AND base >= 3 AND base < 5 AND published > ? ORDER BY base DESC, published DESC LIMIT 12", (time.time() - 4 * 86400,)).fetchall()
+    fill(c, 8)
+
+def on_offer(c):
+    """Stories read this reading day (from 05:00) plus those waiting in the feed, random rejects left out."""
+    t = time.localtime(time.time() - 5 * 3600); start = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 5, 0, 0, 0, 0, -1))
+    return (c.execute("SELECT count(*) FROM items WHERE seen >= ? AND probe IS NULL", (start,)).fetchone()[0]
+            + sum(x["kind"] != "probe" for _, x in rank(c, 500)))
+
+def top_up():
+    """After a scheduled refresh: reach the day's goal with the best stories under the bar. The goal grows through the day, so later good news is not crowded out."""
+    lock = open(DB + ".lock", "w")
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError: return
+    c = db(); h = (time.localtime().tm_hour - 5) % 24
+    goal = round(DAY_GOAL * (0.4 if h < 6 else 0.6 if h < 11 else 0.8 if h < 15 else 1))
+    if (need := goal - on_offer(c)) > 0: promote(c, need)
+    if (need := goal - on_offer(c)) > 0: fill(c, min(need, SUMMARISE_MAX))
+    print(f"on offer today {on_offer(c)}, goal by now {goal}", flush=True)
+
+def fill(c, want):
+    """Make cards of the best recent stories that triage passed over, shown after everything else."""
+    rows = c.execute("SELECT * FROM items WHERE state='skip' AND probe IS NULL AND base >= 3 AND base < ? AND published > ? ORDER BY base DESC, published DESC LIMIT ?", (TRIAGE_MIN, time.time() - 4 * 86400, want * 2)).fetchall()
     if not rows: print("dig: nothing left", flush=True); return
-    recent = c.execute("SELECT id, source, headline, snippet FROM items WHERE state='ready' AND added > ? ORDER BY added DESC LIMIT 150", (time.time() - 5 * 86400,)).fetchall()
+    recent = c.execute("SELECT id, source, headline, snippet FROM items WHERE state='ready' AND added > ? ORDER BY added DESC LIMIT 300", (time.time() - 5 * 86400,)).fetchall()
     dup = set()
     try: dup = dedupe(rows, recent)
     except Exception as e: print("duplicate check failed, keeping all:", str(e)[:300], flush=True)
     c.executemany("UPDATE items SET base=0 WHERE id=?", [(i,) for i in dup]); c.commit()
-    rows = cap([r for r in rows if r["id"] not in dup], lambda r: r["source"])[:8]
+    rows = cap([r for r in rows if r["id"] not in dup], lambda r: r["source"])[:want]
     with ThreadPoolExecutor(8) as ex: full = list(ex.map(extract, rows))
     n = make_cards(c, full, taste(c))
     c.executemany("UPDATE items SET extra=1 WHERE id=? AND state='ready'", [(r["id"],) for r in rows]); c.commit()
@@ -514,12 +540,12 @@ class H(BaseHTTPRequestHandler):
             os.replace(f"{HERE}/interests.tmp", f"{HERE}/interests.txt"); return self.out({"ok": True})
         i = str(d["id"]); r = c.execute("SELECT * FROM items WHERE id=?", (i,)).fetchone()
         if not r: return self.out({"error": "not found"}, code=404)
-        if self.path == "/api/rate":  # rating null = skip
+        if self.path == "/api/rate":
             v = d["rating"]
-            if v is not None and v not in (1, 2, 3, 4, 5): raise ValueError
+            if v not in (1, 2, 3, 4, 5): raise ValueError
             if r["seen"] is None: log_show(c, i, "unlogged")  # does nothing when the page already reported it
             pred = score(r, learn(c)) if r["base"] is not None and r["seen"] is None else r["pred"]
-            c.execute("UPDATE items SET rating=coalesce(?,rating), seen=coalesce(seen,?), pred=? WHERE id=?", (v, time.time(), pred, i))
+            c.execute("UPDATE items SET rating=?, seen=coalesce(seen,?), pred=? WHERE id=?", (v, time.time(), pred, i))
         elif self.path == "/api/show":
             if r["seen"] is None: log_show(c, i, "link" if d.get("link") else "feed"); c.commit()
             return self.out({"ok": True})
@@ -538,7 +564,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "serve": db().close(); ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
-    elif cmd == "refresh": refresh()
+    elif cmd == "refresh": refresh(); top_up()
     elif cmd == "more":
         try: refresh()
         finally: dig()
