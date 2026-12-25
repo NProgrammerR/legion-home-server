@@ -20,6 +20,7 @@ USER_UNITS=${USER_UNITS:-"power-watch whisper-gpu backup.timer"}   # drop whispe
 # which the restart-policy check below can't see. Set EXPECTED="" to disable.
 EXPECTED=${EXPECTED-"homeassistant matter-server openwakeword immich_server immich_machine_learning immich_postgres immich_redis homepage dockerproxy syncthing qbittorrent"}
 TEMP_CPU_MAX=${TEMP_CPU_MAX:-90}
+TEMP_CPU_HOLD=${TEMP_CPU_HOLD:-30}          # CPU must stay hot this many seconds (short load spikes are normal)
 # NVMe: per drive, NVME_MARGIN degrees below the drive's own warning threshold (hwmon temp1_max; Samsung 68 -> 64,
 # WD 83 -> 79). Falls back to 70 if the drive reports none. Set TEMP_NVME_MAX to force one limit for all drives.
 TEMP_NVME_MAX=${TEMP_NVME_MAX:-}
@@ -99,9 +100,23 @@ fi
 
 # Temperatures (CPU Tctl, NVMe, GPU), whole degrees C
 hot() { [ -n "$2" ] && [ "$2" -ge "$3" ] && problems+=("$1 temperature >=$3C"); }
+# cpu_temp FILE: print the temperature. If it is over the limit, recheck every 5 s for TEMP_CPU_HOLD s and stop at the
+# first reading more than 5 C below the limit (so hovering around the limit still alerts, a spike doesn't).
+cpu_temp() {
+  local t now waited=0
+  t=$(( $(cat "$1" 2>/dev/null || echo 0) / 1000 ))
+  if [ "$t" -ge "$TEMP_CPU_MAX" ]; then
+    while [ "$waited" -lt "$TEMP_CPU_HOLD" ]; do
+      sleep 5; waited=$((waited + 5))
+      now=$(( $(cat "$1" 2>/dev/null || echo 0) / 1000 ))
+      [ "$now" -lt $((TEMP_CPU_MAX - 5)) ] && { echo "$now"; return; }
+    done
+  fi
+  echo "$t"
+}
 for h in /sys/class/hwmon/hwmon*; do
   case $(cat "$h/name" 2>/dev/null) in
-    k10temp) hot CPU "$(( $(cat "$h/temp1_input" 2>/dev/null || echo 0) / 1000 ))" "$TEMP_CPU_MAX" ;;
+    k10temp) hot CPU "$(cpu_temp "$h/temp1_input")" "$TEMP_CPU_MAX" ;;
     nvme) d=$(basename "$(readlink -f "$h/device")")
           lim=$TEMP_NVME_MAX
           if [ -z "$lim" ]; then
