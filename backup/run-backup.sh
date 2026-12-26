@@ -85,7 +85,7 @@ restic backup --host legion --tag nightly --one-file-system \
   --exclude /home/legion/.local/bin/uv.old \
   --exclude "'/home/legion/homeassistant/*.log*'"
 
-restic forget --host legion --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+restic forget --host legion --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 
 # Sundays: verify repository integrity and re-read 5% of the stored data.
 if [ "$(date +%u)" = 7 ]; then
