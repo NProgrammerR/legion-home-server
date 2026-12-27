@@ -1,8 +1,13 @@
 [Unit]
 Description=Nordic Green hourly consumption -> Home Assistant statistics
 After=network-online.target
+# With Restart= below: at most 3 attempts, then failed (health-alert reports it)
+StartLimitIntervalSec=1h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
 ExecStart=%h/.local/share/nordicgreen-venv/bin/python -u %h/nordicgreen/sync.py
 TimeoutStartSec=10min
+Restart=on-failure
+RestartSec=2min
