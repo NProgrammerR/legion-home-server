@@ -50,6 +50,9 @@ VPN-PORT/udp                  ALLOW IN    Anywhere                   # WireGuard
 8095/tcp                   ALLOW IN    192.168.1.X/24            # newsrank
 8095/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
 8095/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
+8097/tcp                   ALLOW IN    192.168.1.X/24            # familytree
+8097/tcp                   ALLOW IN    10.0.X.X/24              # VPN clients
+8097/tcp                   ALLOW IN    10.0.X.X/24              # legion VPN clients
 22/tcp                     ALLOW IN    fc00::/7                   # ssh
 8123/tcp                   ALLOW IN    fc00::/7                   # home-assistant
 5580/tcp                   ALLOW IN    fc00::/7                   # matter-server
